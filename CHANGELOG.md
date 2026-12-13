@@ -2,6 +2,24 @@
 
 [Español más abajo](#español)
 
+## 1.2.1
+
+Install over 1.2, or let the app do it: from 1.2 the official app and the official PC version update themselves
+(gear, **System**, **Check now**). **No need to build the game code again:** the code library is 1.2's. From 1.1
+or older, install it by hand: MH4U asks you to build the game code again, once, as 1.2 did.
+
+From the app: if Play Protect asks, tap **More details**, then **Install without scanning** (or **Install
+anyway**, depending on the phone), or **Scan app** if you prefer; if it stopped the install, **Try again** on the
+app's screen asks again without downloading anything.
+
+### New
+
+- **Item wheel:** choose where it opens and how big it is. In **Customize controls and HUD**, drag the ring's preview
+  wherever you want it and resize it (50–120 %), or set **Wheel size** and its horizontal and vertical position in
+  **Controls** › **Buttons on the screen** (handy with a controller or keyboard). **Reset** puts it back in the middle
+  at 100 %. Its button still moves and resizes like any other control. Until you move it, the button now sits by the
+  item bar, always whole on the screen.
+
 ## 1.2
 
 Install over 1.1. **MH4U asks you to build the game code again, once:** Build on this phone, or on the PC. Your save
@@ -1046,6 +1064,25 @@ MH4U for Android is free. Only the links khorne-hub gives are official: if you g
 came with ads, it isn't the official one. Check the APK's SHA-256 against the release's `.sha256` file.
 
 ## Español
+
+## 1.2.1
+
+Se instala encima de la 1.2, o la instala la app: desde la 1.2 la app oficial y la versión de PC oficial se
+actualizan solas (engranaje, **Sistema**, **Buscar ahora**). **No hace falta volver a crear el código del juego:** la
+librería de código es la de la 1.2. Desde la 1.1 o una anterior, se instala a mano: el MH4U pide crear el código
+del juego otra vez, una sola vez, como en la 1.2.
+
+Desde la app: si Play Protect pregunta, toca **Más detalles** y después **Instalar sin analizar** (o **Instalar
+de todos modos**, según el teléfono), o **Analizar app** si lo prefieres; si frenó la instalación, **Reintentar** en
+la pantalla de la app vuelve a preguntar sin descargar nada.
+
+### Nuevo
+
+- **Rueda de objetos:** elige dónde se abre y qué tamaño tiene. En **Personalizar controles y HUD**, arrastra la vista
+  previa del anillo adonde quieras y cambia su tamaño (50–120 %), o ajusta **Tamaño de la rueda** y su posición
+  horizontal y vertical en **Controles** › **Botones en la pantalla** (cómodo con mando o teclado). **Restablecer** la
+  vuelve al centro y al 100 %. Su botón se sigue moviendo y agrandando como cualquier control. Mientras no lo muevas, el
+  botón ahora queda junto a la barra de objetos, siempre entero en la pantalla.
 
 ## 1.2
 

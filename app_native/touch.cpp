@@ -86,6 +86,7 @@
 #include "town.h"
 #include "weapon_tree_ui.h"
 #include "item_wheel_ui.h"  // (1.2: the item wheel, its button and the long press on the item bar)
+#include "item_wheel_panel.h"  // (1.2.1: its stand-in in the editor, where it opens and at its size)
 #include "hooks.h"
 #include "imgui.h"
 #include "imgui_internal.h"  // (ImGui::RegisterUserTexture: the players' pictures on the buttons)
@@ -655,6 +656,9 @@ struct Layout {
     float items_x, items_y, items_k;  // the quick items' piece (quick_items.cpp, 1.0.1.1): its centre in the window's
                                       // width and height; < 0 its own place, the bottom edge's middle; its size
                                       // (quick_items in the file)
+    float wheel_x, wheel_y, wheel_k;  // (1.2.1) the item wheel (item_wheel_panel.h State's at_x, at_y, size): where it
+                                      // opens, its middle's way across and down the top screen's picture (0 to 1; -1 -1 its
+                                      // usual place, the middle), and its size (item_wheel_place, item_wheel_size in the file)
     float chat_x, chat_y, chat_k;     // (1.0.2) the chat's button (chat/chat_overlay.cpp): its centre in the window's width
                                       // and height; < 0 its own place (CHAT_HOME); its size (chat_button in the file)
     char image[C_COUNT][IMAGE_NAME];  // the player's own picture on a control: a file in the profiles' images folder
@@ -713,6 +717,7 @@ Layout defaults(int kind = KIND_OURS) {
     l.bars_x = l.bars_y = -1.0f, l.bars_k = 1.0f;
     l.items_x = l.items_y = -1.0f, l.items_k = 1.0f;
     l.chat_x = l.chat_y = -1.0f, l.chat_k = 1.0f;
+    l.wheel_x = l.wheel_y = -1.0f, l.wheel_k = 1.0f;
     for (int k = 0; k < HUD_N; k++) l.hud[k][2] = 1.0f;  // (the parts at their size, shown)
     return l;
 }
@@ -722,12 +727,14 @@ float g_item_zone = 1.0f;  // (Layout.item_zone, for item_zone)
 float g_bars_x = -1.0f, g_bars_y = -1.0f, g_bars_k = 1.0f;  // (the monsters' health bars' place: touch_bars_place)
 float g_items_x = -1.0f, g_items_y = -1.0f, g_items_k = 1.0f;  // (the quick items' piece's: touch_items_place)
 float g_chat_x = -1.0f, g_chat_y = -1.0f, g_chat_k = 1.0f;     // (1.0.2: the chat's button's: touch_chat_place)
+float g_wheel_x = -1.0f, g_wheel_y = -1.0f, g_wheel_k = 1.0f;  // (1.2.1: the item wheel's place and size: touch_item_wheel_spot)
 void publish(const Layout &l) {
     for (int k = 0; k < COMBOS; k++) g_pub_combo[k] = l.combo[k];
     g_kind = l.kind, g_off = l.off, g_style = l.style, g_fps_x = l.fps_x, g_fps_y = l.fps_y, g_item_zone = l.item_zone;
     g_bars_x = l.bars_x, g_bars_y = l.bars_y, g_bars_k = l.bars_k;
     g_items_x = l.items_x, g_items_y = l.items_y, g_items_k = l.items_k;
     g_chat_x = l.chat_x, g_chat_y = l.chat_y, g_chat_k = l.chat_k;
+    g_wheel_x = l.wheel_x, g_wheel_y = l.wheel_y, g_wheel_k = l.wheel_k;
 }
 std::string g_layout_path = "touch_layout.txt";  // (the app's folder: touch_init)
 std::string g_data_dir = ".";                    // (the app's folder: the profiles', where no save folder is chosen)
@@ -848,6 +855,15 @@ void parse_layout(const std::string &text, Layout *l, bool settings) {
             l->chat_k = n >= 4 ? std::clamp(s, .6f, 2.0f) : 1.0f;
             continue;
         }
+        if (n >= 3 && !strcmp(key, "item_wheel_place")) {  // (1.2.1; an older version skips the line)
+            bool ok = x >= 0 && x <= 1 && y >= 0 && y <= 1;
+            l->wheel_x = ok ? x : -1.0f, l->wheel_y = ok ? y : -1.0f;
+            continue;
+        }
+        if (n >= 2 && !strcmp(key, "item_wheel_size")) {  // (1.2.1)
+            l->wheel_k = x > 0 ? std::clamp(x, item_wheel::kSizeMin, item_wheel::kSizeMax) : 1.0f;
+            continue;
+        }
         if (n >= 3 && !strcmp(key, "quick_items")) {  // (1.0.1.1; an older version skips the line)
             bool ok = x >= 0 && x <= 1 && y >= 0 && y <= 1;
             l->items_x = ok ? x : -1.0f, l->items_y = ok ? y : -1.0f;
@@ -929,6 +945,9 @@ void write_layout_lines(FILE *f, const Layout &l, const float (*hud)[HUD_V]) {
                "quick_items %.4f %.4f %.2f\n", l.items_x, l.items_y, l.items_k);
     fprintf(f, "# the chat's button: its middle (in the window's width and height; -1 -1 its own place) and size\n"
                "chat_button %.4f %.4f %.2f\n", l.chat_x, l.chat_y, l.chat_k);
+    fprintf(f, "# (1.2.1) the item wheel: where it opens (its middle's way across and down the top screen, 0 to 1; -1 -1 its "
+               "usual place, the middle) and its size\nitem_wheel_place %.4f %.4f\nitem_wheel_size %.2f\n", l.wheel_x, l.wheel_y,
+            l.wheel_k);
     fprintf(f, "# controls hidden (emulator-style), held by a tap (hold), with the player's own picture (image <key> <file>;\n"
                "# the stick's knob: image_knob <file>), drawn alone in the control's place\n");
     for (int i = 0; i < C_LAID; i++) {
@@ -1162,7 +1181,8 @@ bool same_layout(const Layout &a, const Layout &b) {
     return a.style == b.style && a.kind == b.kind && a.off == b.off && a.hold == b.hold && a.fps_x == b.fps_x &&
            a.fps_y == b.fps_y && a.bars_x == b.bars_x && a.bars_y == b.bars_y && a.bars_k == b.bars_k &&
            a.items_x == b.items_x && a.items_y == b.items_y && a.items_k == b.items_k && a.chat_x == b.chat_x &&
-           a.chat_y == b.chat_y && a.chat_k == b.chat_k && !strcmp(a.knob, b.knob) &&
+           a.chat_y == b.chat_y && a.chat_k == b.chat_k && a.wheel_x == b.wheel_x && a.wheel_y == b.wheel_y &&
+           a.wheel_k == b.wheel_k && !strcmp(a.knob, b.knob) &&
            a.item_zone == b.item_zone && !memcmp(a.combo, b.combo, sizeof a.combo) && same_more(a, b);
 }
 // (the start) A save folder chosen after the profiles were made in the app's folder: they go with it, the first time
@@ -1235,11 +1255,18 @@ struct Fit {
 Fit g_fit[2];
 const float MIN_FIT = .6f;
 Geo place_raw(const Layout &l, int i, float w, float h);
+// (1.2.1) the item wheel's button at its usual place: wheel_spot, below
+bool wheel_follows(const Layout &l);
+Geo wheel_spot(const Layout &l, float w, float h);
+bool g_fitting = false;      // (update_shift measuring each side's controls: the button at 1.2's place)
+unsigned g_spot_gen = 1;     // (update_shift, at each event and frame: the button's spot found again)
+bool g_spot_menu = false;    // (the State's menu, as update_shift last saw it)
 // (1.0.2) The settings button never moves by itself: it stays at its place, or the one the player gave it in the editor,
 // whatever is open (a menu of the game's, the touch screen's corner). Up to the first 1.0.2 builds it went to the
 // screen's corner with the menus on the top screen, and with its side's controls out of the corner's way, and sat on
 // other buttons there (the owner's Galaxy)
 Geo place(const Layout &l, int i, float w, float h) {
+    if (i == C_WHEEL && !g_fitting && wheel_follows(l)) return wheel_spot(l, w, h);  // (1.2.1)
     Geo g = place_raw(l, i, w, h);
     if (i == C_SETTINGS) return g;
     const Fit &f = g_fit[DEFS[i].right ? 1 : 0];
@@ -1427,6 +1454,101 @@ Rect bounds(const Layout &l, int i, float w, float h) {
         b = {g.c.x - MPAD_HALF_W * k, g.c.y - MPAD_ABOVE * k, g.c.x + MPAD_HALF_W * k, g.c.y + MPAD_BELOW * k, true};
     }
     return b;
+}
+
+// (1.2.1) The item wheel's button at its usual place (not placed by the player in the editor): beside the item bar where
+// the game draws it - left of it, else above it, else right of it, the nearest spot each way -, covering none of the
+// controls shown (the bar's arrows, the stick...), nor the touch screen's corner, nor the bar's art, and whole on the
+// screen; no such spot beside the bar, the free one nearest to the bar. No bar known: 1.2's place, moved as its side's
+// controls are, if that is free, else the free spot nearest to it. The other controls stay where 1.2 had them: each
+// side's fit to the corner (update_shift) counts the button at 1.2's place (g_fitting).
+bool wheel_follows(const Layout &l) {
+    return fabsf(l.x[C_WHEEL] - DEFS[C_WHEEL].x) < 1e-4f && fabsf(l.y[C_WHEEL] - DEFS[C_WHEEL].y) < 1e-4f;
+}
+Geo wheel_spot(const Layout &l, float w, float h) {
+    struct Obstacle {
+        int kind;  // 0 a disc, 1 a box, 2 the attack pill, 3 the corner band
+        Geo g;
+        Rect b;
+    };
+    static struct {
+        unsigned gen = 0;
+        const Layout *l = nullptr;
+        float w = 0, h = 0, k = 0;
+        bool menu = false;
+        Geo g;
+    } cache;
+    static bool busy = false;  // (a control's place asking for the button's: 1.2's)
+    const Geo usual = place_raw(l, C_WHEEL, w, h);
+    if (busy) return usual;
+    if (cache.gen == g_spot_gen && cache.l == &l && cache.w == w && cache.h == h && cache.k == l.scale[C_WHEEL] &&
+        cache.menu == g_spot_menu)
+        return cache.g;
+    busy = true;
+    const float r = usual.r, m = r * .15f;
+    std::vector<Obstacle> obst;
+    for (int i = 0; i < C_COUNT; i++) {
+        if (i == C_WHEEL || !in_mode(i, g_spot_menu) || covered(l, i, w, h)) continue;
+        const Geo g = place(l, i, w, h);
+        const Rect b = bounds(l, i, w, h);
+        const bool disc = fabsf(b.x1 - b.x0 - 2 * g.r) < 1 && fabsf(b.y1 - b.y0 - 2 * g.r) < 1;
+        obst.push_back({i == C_ATTACK ? 2 : i == C_CORNER ? 3 : disc ? 0 : 1, g, b});
+    }
+    if (g_bottom.ok) obst.push_back({1, usual, g_bottom});
+    Rect bar = {0, 0, 0, 0, false};  // (the item bar's art: its HUD part, and the bar the arrows follow)
+    const auto take = [&](const SDL_FRect &f) {
+        if (f.w <= 0 || f.h <= 0) return;
+        if (!bar.ok) bar = {f.x, f.y, f.x + f.w, f.y + f.h, true};
+        else bar = {std::min(bar.x0, f.x), std::min(bar.y0, f.y), std::max(bar.x1, f.x + f.w), std::max(bar.y1, f.y + f.h), true};
+    };
+    take(g_game.hud[HP_ITEMS].r);
+    if (g_game.item_bar_shown == 1) take(g_game.item_bar);
+    if (bar.ok) obst.push_back({1, usual, bar});
+    const auto free_at = [&](ImVec2 c) {
+        if (c.x < r || c.x > w - r || c.y < r || c.y > h - r) return false;
+        for (const Obstacle &o : obst) {
+            float d;
+            if (o.kind == 0) d = hypotf(c.x - o.g.c.x, c.y - o.g.c.y) - o.g.r;
+            else if (o.kind == 2) d = pill_distance(o.g, c.x, c.y) - o.g.r;
+            else if (o.kind == 3) d = band_distance(o.g, c.x, c.y, nullptr) - o.g.r * BAND_T;
+            else d = hypotf(std::max({o.b.x0 - c.x, 0.0f, c.x - o.b.x1}), std::max({o.b.y0 - c.y, 0.0f, c.y - o.b.y1}));
+            if (d < r + m) return false;
+        }
+        return true;
+    };
+    ImVec2 c = usual.c, ideal = usual.c;
+    bool found = false;
+    if (bar.ok) {
+        const float step = r * .25f, reach = r * 8, cy = (bar.y0 + bar.y1) * .5f;
+        ideal = ImVec2(bar.x0 - m - r, cy);
+        const ImVec2 from[3] = {ideal, ImVec2((bar.x0 + bar.x1) * .5f, bar.y0 - m - r), ImVec2(bar.x1 + m + r, cy)};
+        const ImVec2 dir[3] = {ImVec2(-1, 0), ImVec2(0, -1), ImVec2(1, 0)};
+        for (int k = 0; k < 3 && !found; k++)
+            for (float d = 0; d <= reach && !found; d += step) {
+                const ImVec2 q(from[k].x + dir[k].x * d, from[k].y + dir[k].y * d);
+                if (free_at(q)) c = q, found = true;
+            }
+    } else {
+        const Fit &f = g_fit[DEFS[C_WHEEL].right ? 1 : 0];
+        ideal = ImVec2(f.anchor.x + (usual.c.x - f.anchor.x) * f.scale + f.offset.x,
+                       f.anchor.y + (usual.c.y - f.anchor.y) * f.scale + f.offset.y);
+        if (free_at(ideal)) c = ideal, found = true;
+    }
+    if (!found) {  // (the free spot nearest to the bar, or to that place)
+        float best = 1e30f;
+        for (float y = r; y <= h - r; y += r * .5f)
+            for (float x = r; x <= w - r; x += r * .5f) {
+                float dx = x - ideal.x, dy = y - ideal.y;
+                if (bar.ok) dx = std::max({bar.x0 - x, 0.0f, x - bar.x1}), dy = std::max({bar.y0 - y, 0.0f, y - bar.y1});
+                const float dd = dx * dx + dy * dy;
+                if (dd < best && free_at(ImVec2(x, y))) best = dd, c = ImVec2(x, y), found = true;
+            }
+    }
+    if (!found) c = ImVec2(std::clamp(ideal.x, r, std::max(r, w - r)), std::clamp(ideal.y, r, std::max(r, h - r)));
+    cache.gen = g_spot_gen, cache.l = &l, cache.w = w, cache.h = h, cache.k = l.scale[C_WHEEL], cache.menu = g_spot_menu;
+    cache.g = {c, r};
+    busy = false;
+    return cache.g;
 }
 
 // A control of the hunt's under the menu pad's group (its tabs reach ZR, ZL and L at their usual places): while the pad
@@ -2122,8 +2244,9 @@ const int SEL_BARS_GRIP = -5;  // (a finger's ctl only: the bars' corner handle,
 const int SEL_ITEMS = -6;       // (...the quick items' piece: quick_items.cpp, 1.0.1.1)
 const int SEL_ITEMS_GRIP = -7;  // (a finger's ctl only: its corner handle; s.sel stays SEL_ITEMS)
 const int SEL_CHAT = -8;        // (...the chat's button: chat_overlay.cpp, 1.0.2)
+const int SEL_WHEEL = -9;       // (...the item wheel's stand-in: where it opens, its size; 1.2.1)
 const uint64_t PANEL_REPEAT = 700 * MS;  // (taps on its - or + this close together: one button's, State::rep_btn)
-bool grabbed(int ctl) { return ctl >= 0 || ctl == SEL_PANEL || ctl == SEL_BARS || ctl == SEL_ITEMS || ctl == SEL_CHAT; }  // (a finger's ctl: something it moves)
+bool grabbed(int ctl) { return ctl >= 0 || ctl == SEL_PANEL || ctl == SEL_BARS || ctl == SEL_ITEMS || ctl == SEL_CHAT || ctl == SEL_WHEEL; }  // (a finger's ctl: something it moves)
 void panel_dims(float w, float h, float k, float *pw, float *ph) {
     // (between the left edge's column and the right thumb's controls, where it hides none of them, on a wide screen)
     *pw = std::clamp(w - 1.04f * h, std::min(w * .9f, 1.1f * h), std::min(w * .9f, 1.8f * h)) * k, *ph = .28f * h * k;
@@ -2297,6 +2420,33 @@ void chat_move(State &s, float dx, float dy) {
 }
 void chat_size(State &s, float k) {
     s.layout.chat_k = std::clamp(roundf(k * 100.0f) / 100.0f, .6f, 2.0f);
+    publish(s.layout);
+}
+// (1.2.1) The item wheel in the editor (the owner's "que se pueda mover donde aparece"), while it is on: a stand-in of its
+// ring where it opens and at its size (item_wheel_panel.h Preview), on the top screen's picture as the game shows it now,
+// dragged to move it and sized as the other pieces; kept in the layout (its profile's), whole on the picture whatever its
+// size and the window's. Buttons on the screen's Wheel size is the same size
+bool wheel_edited() { return show(TB_ITEM_WHEEL); }
+item_wheel::State wheel_state(const Layout &l, float w, float h) {
+    item_wheel::State ws;
+    const bool top = g_top.w > 0 && g_top.h > 0;
+    ws.ax = top ? g_top.x : 0, ws.ay = top ? g_top.y : 0, ws.aw = top ? g_top.w : 0, ws.ah = top ? g_top.h : 0;
+    ws.at_x = l.wheel_x, ws.at_y = l.wheel_y, ws.size = l.wheel_k;
+    item_wheel::Place(ws, w, h);
+    return ws;
+}
+void wheel_move(State &s, float dx, float dy) {
+    item_wheel::State ws = wheel_state(s.layout, s.w, s.h);
+    item_wheel::PlaceAt(ws, s.w, s.h, ws.cx + dx, ws.cy + dy);
+    s.layout.wheel_x = ws.at_x, s.layout.wheel_y = ws.at_y;
+    publish(s.layout);
+}
+void wheel_size(State &s, float k) {
+    s.layout.wheel_k = std::clamp(roundf(k * 100.0f) / 100.0f, item_wheel::kSizeMin, item_wheel::kSizeMax);
+    publish(s.layout);
+}
+void wheel_reset(State &s) {
+    s.layout.wheel_x = s.layout.wheel_y = -1.0f, s.layout.wheel_k = 1.0f;
     publish(s.layout);
 }
 void items_size(State &s, float k) {
@@ -2838,6 +2988,7 @@ void edit_button(State &s, int i, const Rect *btn, uint64_t now, int again) {
         else if (s.sel == SEL_BARS) bars_size(s, s.layout.bars_k + by);
         else if (s.sel == SEL_ITEMS) items_size(s, s.layout.items_k + by);
         else if (s.sel == SEL_CHAT) chat_size(s, s.layout.chat_k + by);
+        else if (s.sel == SEL_WHEEL) wheel_size(s, s.layout.wheel_k + by);
         else if (s.sel == SEL_PANEL) {  // (about the button pressed: it stays under the finger)
             panel_resize(s, g_epanel.k + by, (btn[i].x0 + btn[i].x1) * .5f, (btn[i].y0 + btn[i].y1) * .5f);
             s.rep_btn = i, s.rep_ns = now, s.rep_at = again < 0 ? btn[i] : s.rep_at;
@@ -2859,6 +3010,7 @@ void edit_button(State &s, int i, const Rect *btn, uint64_t now, int again) {
         else if (s.sel == SEL_BARS) s.layout.bars_x = s.layout.bars_y = -1.0f, s.layout.bars_k = 1.0f, publish(s.layout);
         else if (s.sel == SEL_ITEMS) s.layout.items_x = s.layout.items_y = -1.0f, s.layout.items_k = 1.0f, publish(s.layout);
         else if (s.sel == SEL_CHAT) s.layout.chat_x = s.layout.chat_y = -1.0f, s.layout.chat_k = 1.0f, publish(s.layout);
+        else if (s.sel == SEL_WHEEL) wheel_reset(s);  // (1.2.1: the middle, at its size)
         break;
     case E_HOLD:  // (a tap holds it down, the next lets it go: S13)
         if (holdable(c)) {
@@ -2890,6 +3042,7 @@ void edit_button(State &s, int i, const Rect *btn, uint64_t now, int again) {
             s.layout.fps_x = d.fps_x, s.layout.fps_y = d.fps_y, s.layout.bars_x = d.bars_x, s.layout.bars_y = d.bars_y;
             s.layout.bars_k = d.bars_k, s.layout.items_x = d.items_x, s.layout.items_y = d.items_y, s.layout.items_k = d.items_k;
             s.layout.item_zone = d.item_zone;
+            s.layout.wheel_x = d.wheel_x, s.layout.wheel_y = d.wheel_y, s.layout.wheel_k = d.wheel_k;  // (1.2.1: shown there too)
         }
 #endif
         publish(s.layout);
@@ -2938,6 +3091,7 @@ void edit_event(State &s, const SDL_Event &e, float x, float y) {
             s.pinch_s0 = drag->ctl == SEL_PANEL ? g_epanel.k : drag->ctl == SEL_BARS ? s.layout.bars_k
                          : drag->ctl == SEL_ITEMS ? s.layout.items_k
                          : drag->ctl == SEL_CHAT ? s.layout.chat_k
+                         : drag->ctl == SEL_WHEEL ? s.layout.wheel_k
                          : drag->ctl == ZONE_SEL + HP_ITEMS ? s.layout.item_zone  // (the item bar: its touch area)
                          : drag->ctl >= ZONE_SEL ? s.hud_at[drag->ctl - ZONE_SEL][2] : s.layout.scale[drag->ctl];
             f->kind = F_EDIT;
@@ -2965,8 +3119,8 @@ void edit_event(State &s, const SDL_Event &e, float x, float y) {
             f->kind = F_EDIT, f->ctl = SEL_BARS_GRIP, s.sel = SEL_BARS;
             return;
         }
-        // a control, else the panel's face (nothing moves), else a part of the game's HUD, else the panel by its title
-        // strip's edge
+        // a control, else the panel's face (nothing moves), else the item wheel's stand-in, else a part of the game's HUD,
+        // else the panel by its title strip's edge
         int c = hit(s.layout, x, y, s.w, s.h, nullptr, 1.5f, true, false, true);
         if (c >= C_LAID) c = -1;
 #ifndef __ANDROID__
@@ -2981,6 +3135,13 @@ void edit_event(State &s, const SDL_Event &e, float x, float y) {
             s.sel_select = hypotf(x - g.c.x, y - g.c.y) / g.r < hypotf(x - p.c.x, y - p.c.y) / p.r;
         }
         if (c < 0 && panel.in(x, y)) { f->kind = F_MENU; return; }
+        // (1.2.1: the item wheel's stand-in, its ring, its page buttons or its plate: over the HUD's parts, which it lies
+        // over - all of it that shows takes the finger)
+        if (c < 0 && wheel_edited() && (item_wheel::Over(wheel_state(s.layout, s.w, s.h), x, y) ||
+                                        item_wheel::OverPlate(wheel_state(s.layout, s.w, s.h), x, y))) {
+            f->kind = F_EDIT, f->ctl = SEL_WHEEL, s.sel = SEL_WHEEL;
+            return;
+        }
         Rect fps, bars;  // (the FPS counter, while it shows: over the HUD's parts)
         if (c < 0 && fps_frame(&fps) && fps.in(x, y)) {
             f->kind = F_EDIT, f->ctl = SEL_FPS, s.sel = SEL_FPS;
@@ -3041,6 +3202,7 @@ void edit_event(State &s, const SDL_Event &e, float x, float y) {
             if (a && b && c == SEL_BARS) bars_size(s, s.pinch_s0 * by);
             if (a && b && c == SEL_ITEMS) items_size(s, s.pinch_s0 * by);
             if (a && b && c == SEL_CHAT) chat_size(s, s.pinch_s0 * by);
+            if (a && b && c == SEL_WHEEL) wheel_size(s, s.pinch_s0 * by);
             if (a && b && c == SEL_PANEL) {  // (about its middle)
                 Rect p, bt[E_COUNT];
                 editor_panel(g_epanel, s.w, s.h, &p, bt);
@@ -3054,6 +3216,8 @@ void edit_event(State &s, const SDL_Event &e, float x, float y) {
             bars_move(s, dx, dy);
         } else if (f->ctl == SEL_BARS_GRIP) {
             bars_size(s, hunt_bars_grip(g_bars_grip.k0, g_bars_grip.block, g_bars_grip.x0, g_bars_grip.y0, x, y));
+        } else if (f->ctl == SEL_WHEEL) {
+            wheel_move(s, dx, dy);
         } else if (f->ctl == SEL_CHAT) {
             chat_move(s, dx, dy);
         } else if (f->ctl == SEL_ITEMS) {
@@ -3068,6 +3232,11 @@ void edit_event(State &s, const SDL_Event &e, float x, float y) {
                 const Geo g = place_raw(s.layout, f->ctl, s.w, s.h);
                 s.layout.x[f->ctl] = g.c.x / s.h, s.layout.y[f->ctl] = (s.h - g.c.y) / s.h;
                 s.layout.scale[f->ctl] = std::clamp(g.r / (DEFS[f->ctl].r * s.h), .5f, 2.2f);
+            }
+            if (f->ctl == C_WHEEL && fabsf(s.layout.x[f->ctl] - DEFS[f->ctl].x) < 1e-4f &&
+                fabsf(s.layout.y[f->ctl] - DEFS[f->ctl].y) < 1e-4f) {  // (1.2.1: following the item bar: the same)
+                const Geo g = place(s.layout, f->ctl, s.w, s.h);
+                s.layout.x[f->ctl] = (s.w - g.c.x) / s.h, s.layout.y[f->ctl] = (s.h - g.c.y) / s.h;
             }
             bool member = of_mpad(f->ctl) && f->ctl != C_MPAD;  // (1.1, A6: its offset from the pad, right and up)
             s.layout.x[f->ctl] += (DEFS[f->ctl].right && !member ? -dx : dx) / s.h;
@@ -3086,8 +3255,10 @@ void edit_event(State &s, const SDL_Event &e, float x, float y) {
 // hunt's, above a corner at the bottom: they keep to their edge), else beside it
 void update_shift(const State &s) {
     g_fit[0] = g_fit[1] = Fit{};
+    ++g_spot_gen, g_spot_menu = s.menu;  // (1.2.1: wheel_spot)
     if (!g_bottom.ok || s.edit || s.w <= 0 || s.h <= 0) return;
     float m = .025f * s.h, edge = m * .4f;
+    g_fitting = true;  // (1.2.1: the item wheel's button at 1.2's place, as each side's controls were measured)
     for (int side = 0; side < 2; side++) {
         Rect box = {1e30f, 1e30f, -1e30f, -1e30f, true};
         bool under = false;
@@ -3113,6 +3284,7 @@ void update_shift(const State &s) {
             f.offset = ImVec2(side ? -(box.x1 - g_bottom.x0 + m) : g_bottom.x1 - box.x0 + m, 0);
         }
     }
+    g_fitting = false;
 }
 
 void window_size(State &s) {  // (the fingers' pixels: the window's, as android_main.cpp's are)
@@ -5054,6 +5226,23 @@ void draw_editor(ImDrawList *dl, ImFont *font, ImFont *title, const State &s, fl
     // the game's HUD: each part a gold dashed frame round its art (the selected one lit and pulsing), its name on a dark
     // plate below it (above it at the screen's bottom edge); its names first, so the controls' keep clear of them
     float pulse_t = SDL_GetTicksNS() / 1e9f;
+    // (1.2.1: the item wheel's stand-in where it opens, its size on its plate while picked: the ring under all, its plate
+    // over the HUD's frames, under the controls)
+    auto wheel_stand_in = [&](int parts) {
+        if (!wheel_edited()) return;
+        item_wheel::State ws = wheel_state(s.layout, w, h);
+        item_wheel::Look look;
+        look.plate = pal::PLATE, look.plate_lit = pal::PLATE_LIT, look.rim = pal::RIM, look.gold = pal::GOLD;
+        look.ink = pal::INK, look.dim = pal::INK_DIM, look.glow = pal::GLOW;
+        const bool sel = s.sel == SEL_WHEEL;
+        char label[96];
+        const int asked = (int)lroundf(s.layout.wheel_k * 100), fits = (int)lroundf(ws.k * 100);
+        if (!sel) snprintf(label, sizeof label, "%s", T("Item wheel: where it opens"));
+        else if (fits < asked) snprintf(label, sizeof label, "%s  %d%%  (%s %d%%)", T("Item wheel: where it opens"), asked, T("fits"), fits);
+        else snprintf(label, sizeof label, "%s  %d%%", T("Item wheel: where it opens"), asked);
+        item_wheel::Preview(dl, w, h, sel ? .75f + .25f * sinf(pulse_t * 6) : .8f, look, ws, label, sel, parts);
+    };
+    wheel_stand_in(item_wheel::kPreviewRing);
     for (int k = 0; k < UiGameState::HUD_PARTS; k++) {
         Rect r = hud_rect(s, k);
         if (!hud_offered(k) || !r.ok) continue;
@@ -5089,6 +5278,7 @@ void draw_editor(ImDrawList *dl, ImFont *font, ImFont *title, const State &s, fl
             text_center(dl, font, fs, ImVec2(c.x, ty), IM_COL32(150, 220, 110, 255), pct, w);
         }
     }
+    wheel_stand_in(item_wheel::kPreviewPlate);  // (1.2.1)
     bool hud_only = false;  // (the PC's editor without the touch controls: none of them drawn)
 #ifndef __ANDROID__
     hud_only = g_edit_hud;
@@ -5255,6 +5445,7 @@ void draw_editor(ImDrawList *dl, ImFont *font, ImFont *title, const State &s, fl
                         : s.sel == SEL_BARS ? "The monsters' health bar: drag to move, its corner handle, a pinch or - / + for its size  -  Reset puts it back"
                         : s.sel == SEL_ITEMS ? "Quick items: drag to move, its corner handle, a pinch or - / + for its size  -  Reset puts it back"
                         : s.sel == SEL_CHAT ? "The chat button: drag to move, a pinch or - / + for its size  -  Reset puts it back"
+                        : s.sel == SEL_WHEEL ? "The item wheel: drag it where it should open, a pinch or - / + for its size  -  Reset puts it back in the middle"
                         : ctl >= 0 && hideable(ctl) && (s.layout.off >> ctl & 1) ? "Hidden: Show brings it back"
                         : part >= 0 && s.hud_at[part][3] != 0 ? "Hidden: Show brings it back"
                         : s.sel == ZONE_SEL + HP_ITEMS ? "Drag it where you want it  -  - / + for its size, a pinch for the area a tap uses it in"
@@ -5269,6 +5460,8 @@ void draw_editor(ImDrawList *dl, ImFont *font, ImFont *title, const State &s, fl
                              "El panel: arrastra su título para moverlo  -  la rueda o - / + para su tamaño");
     else if (s.sel == SEL_BARS) say = pc_say("The monsters' health bar: drag to move, the wheel or - / + for its size  -  Reset puts it back",
                                              "La barra de vida de los monstruos: arrastra para moverla, la rueda o - / + para su tamaño  -  Restablecer la devuelve");
+    else if (s.sel == SEL_WHEEL) say = pc_say("The item wheel: drag it where it should open, the mouse wheel or - / + for its size  -  Reset puts it back in the middle",
+                                              "La rueda de objetos: arrástrala adonde quieras que se abra, la rueda del ratón o - / + para su tamaño  -  Restablecer la devuelve al centro");
     else if (s.sel == SEL_ITEMS) say = pc_say("Quick items: drag to move, the wheel or - / + for its size  -  Reset puts it back",
                                               "Objetos rápidos: arrastra para moverlos, la rueda o - / + para su tamaño  -  Restablecer los devuelve");
     else if (part >= 0 && s.hud_at[part][3] != 0) {}  // (a hidden part of the HUD: "Hidden: Show brings it back", as above)
@@ -5296,7 +5489,7 @@ void draw_editor(ImDrawList *dl, ImFont *font, ImFont *title, const State &s, fl
                                         "Defaults", "Cancel", "Save"};
     for (int i = 0; i < E_COUNT; i++) {
         if (!btn[i].ok) continue;
-        bool bars_sel = s.sel == SEL_BARS || s.sel == SEL_ITEMS || s.sel == SEL_CHAT;  // (the bars, the quick items, the chat's button: sized and reset like a control)
+        bool bars_sel = s.sel == SEL_BARS || s.sel == SEL_ITEMS || s.sel == SEL_CHAT || s.sel == SEL_WHEEL;  // (the bars, the quick items, the chat's button: sized and reset like a control)
         bool off = ((i == E_SMALLER || i == E_BIGGER) && ((s.sel < 0 && !picked && !bars_sel) || s.sel == SEL_FPS)) ||
                    (i == E_RESET && s.sel < 0 && !picked && s.sel != SEL_FPS && !bars_sel) || (i == E_HIDE && !hideable(ctl) && part < 0) ||
                    (i == E_HOLD && !holdable(ctl)) || (i == E_IMAGE && !image_ok(ctl)) || (i == E_STYLE && ranged_layout());
@@ -5696,6 +5889,15 @@ std::string touch_setting(const std::string &key) {
     if (key == "camera_speed") return snprintf(text, sizeof text, "%.2f", g_set.camera), text;
     if (key == "camera_smooth") return snprintf(text, sizeof text, "%.2f", g_set.smooth), text;
     if (key == "attack_style") return std::to_string(s.layout.style);
+    // (1.2.1: the item wheel's size, and its place as the top screen has it now: the usual one is where it shows)
+    if (key == "wheel_size") return snprintf(text, sizeof text, "%.2f", s.layout.wheel_k), text;
+    if (key == "wheel_x" || key == "wheel_y") {
+        const float at = key == "wheel_x" ? s.layout.wheel_x : s.layout.wheel_y;
+        if (at >= 0 || s.w <= 0 || s.h <= 0) return snprintf(text, sizeof text, "%.2f", at < 0 ? .5f : at), text;
+        item_wheel::State ws = wheel_state(s.layout, s.w, s.h);
+        item_wheel::PlaceAt(ws, s.w, s.h, ws.cx, ws.cy);
+        return snprintf(text, sizeof text, "%.2f", key == "wheel_x" ? ws.at_x : ws.at_y), text;
+    }
     if (const int k = combo_key(key)) return combo_text(s.layout.combo[k - 1]);
     if (!key.compare(0, 5, "show_"))
         for (int b = 0; b < TB_COUNT; b++)
@@ -5733,6 +5935,20 @@ void touch_set_setting(const std::string &key, const std::string &value) {
             for (int i = 0; i < STYLE_COUNT && s.layout.style != style; i++) next_style(s);
         }
         s.layout.style = style, g_style = style;
+    } else if (key == "wheel_size" || key == "wheel_x" || key == "wheel_y") {  // (1.2.1: the layout in use's, its profile's)
+        if (key == "wheel_size") {
+            s.layout.wheel_k = x > 0 ? std::clamp(x, item_wheel::kSizeMin, item_wheel::kSizeMax) : 1.0f;
+        } else {
+            if (s.layout.wheel_x < 0 || s.layout.wheel_y < 0) {  // (the other of the two kept where it shows now)
+                item_wheel::State ws = wheel_state(s.layout, s.w, s.h);
+                item_wheel::PlaceAt(ws, s.w, s.h, ws.cx, ws.cy);
+                if (s.layout.wheel_x < 0) s.layout.wheel_x = ws.at_x;
+                if (s.layout.wheel_y < 0) s.layout.wheel_y = ws.at_y;
+            }
+            (key == "wheel_x" ? s.layout.wheel_x : s.layout.wheel_y) = std::clamp(x, 0.0f, 1.0f);
+        }
+        publish(s.layout);
+        combo_changed = true;  // (its profile's file too, as the combined buttons')
     } else if (const int k = combo_key(key)) {  // (the layout in use's, and its profile's file: below)
         s.layout.combo[k - 1] = combo_mask(value), s.layout.has_combos = true, combo_changed = true;
         publish(s.layout);
@@ -5764,6 +5980,9 @@ bool touch_editing() { return g_s.edit; }
 // takes a step of its game every 100 ms the same way
 // (1.0.2) The chat's button where the editor has it, the layout in use's (chat_app.cpp: chat_overlay.h OverlayPort.place):
 // its centre, fractions of the window, and its radius, a fraction of its height
+// (1.2.1) The item wheel's place and size, the layout in use's (item_wheel_ui.cpp: item_wheel_panel.h State's at_x, at_y,
+// size)
+void touch_item_wheel_spot(float *x, float *y, float *size) { *x = g_wheel_x, *y = g_wheel_y, *size = g_wheel_k; }
 bool touch_chat_place(float *fx, float *fy, float *fr) {
     *fx = g_chat_x < 0 ? CHAT_HOME_X : g_chat_x, *fy = g_chat_y < 0 ? CHAT_HOME_Y : g_chat_y, *fr = CHAT_R * g_chat_k;
     return true;
@@ -5809,6 +6028,10 @@ bool touch_edit_wheel(float x, float y, int notches) {
         if (c >= 0 && c < C_LAID) target = c;
     }
     if (target == -1000 && panel.in(x, y)) target = SEL_PANEL;
+    if (target == -1000 && wheel_edited()) {  // (1.2.1: the item wheel's stand-in, its ring or its plate)
+        const item_wheel::State ws = wheel_state(s.layout, s.w, s.h);
+        if (item_wheel::Over(ws, x, y) || item_wheel::OverPlate(ws, x, y)) target = SEL_WHEEL;
+    }
     if (target == -1000 && hud_offered(HP_ITEMS)) {
         const Rect it = hud_rect(s, HP_ITEMS);
         const Rect z = it.ok ? zone_round(it.x0, it.y0, it.x1, it.y1, s.layout.item_zone) : it;
@@ -5827,6 +6050,7 @@ bool touch_edit_wheel(float x, float y, int notches) {
     else if (target >= ZONE_SEL && target < ZONE_SEL + HUD_N) hud_size_set(s, target - ZONE_SEL, s.hud_at[target - ZONE_SEL][2] + by);
     else if (target == SEL_BARS) bars_size(s, s.layout.bars_k + by);
     else if (target == SEL_ITEMS) items_size(s, s.layout.items_k + by);
+    else if (target == SEL_WHEEL) wheel_size(s, s.layout.wheel_k + by);
     else if (target == SEL_PANEL) panel_resize(s, g_epanel.k + by, x, y);
     else return true;
     s.sel = target;

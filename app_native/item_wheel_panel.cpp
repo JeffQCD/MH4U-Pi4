@@ -46,6 +46,65 @@ const Item* ItemAt(const Content& c, const State& s, int k) {
 
 bool Pickable(const Item* it) { return it && it->slot >= 0 && it->id > 0 && it->usable; }
 
+// (1.2.1) How far it reaches from its middle, in the picture's height at size 1: across (the page buttons' outer
+// edge), up (the gold ring and the mark of the item on the bar), down (the plate under it and the line under that); and
+// the margin it keeps from the picture's edges (the picture's height)
+const float kReachX = .335f + .095f + .052f, kReachUp = .335f + .012f, kReachDown = .335f + .13f, kMargin = .012f;
+
+// The picture it goes in (State's area, else the window)
+void Area(const State& s, float w, float h, float* x0, float* y0, float* W, float* H) {
+    const bool area = s.aw > 0 && s.ah > 0;
+    *x0 = area ? s.ax : 0, *y0 = area ? s.ay : 0, *W = area ? s.aw : w, *H = area ? s.ah : h;
+}
+// (1.2.1) The size it has in that picture (the player's, as large as fits whole) and the room its middle has there
+float Room(const State& s, float W, float H, float x0, float y0, float* lx, float* hx, float* ly, float* hy) {
+    const float m = H * kMargin;
+    float k = std::clamp(s.size > 0 ? s.size : 1.f, kSizeMin, kSizeMax);
+    k = std::min(k, std::max(.1f, (H - 2 * m) / (H * (kReachUp + kReachDown))));
+    k = std::min(k, std::max(.1f, (W - 2 * m) / (H * 2 * kReachX)));
+    *lx = x0 + m + H * kReachX * k, *hx = x0 + W - m - H * kReachX * k;
+    *ly = y0 + m + H * kReachUp * k, *hy = y0 + H - m - H * kReachDown * k;
+    return k;
+}
+// (1.2.1) A plate's middle across, `pw` wide: under the ring, moved in as far as it must to stay inside the picture
+float PlateX(const State& s, float pw) {
+    const float x0 = s.aw > 0 && s.ah > 0 ? s.ax : 0, W = s.aw > 0 && s.ah > 0 ? s.aw : s.w;
+    const float m = (s.aw > 0 && s.ah > 0 ? s.ah : s.h) * kMargin;
+    const float lo = x0 + m + pw * .5f, hi = x0 + W - m - pw * .5f;
+    return lo < hi ? std::clamp(s.cx, lo, hi) : x0 + W * .5f;
+}
+
+// The ring's plate, its lines and rims (Draw's, Preview's): `u` the picture's height at its size, `e` its opacity;
+// `between` drawn over the plate, under the lines (Draw's lit places)
+template <typename F>
+void Ring(ImDrawList* dl, ImVec2 C, float R, float r, float u, const Look& L, float e, F between) {
+    const float mid = (R + r) * .5f, band = R - r;
+    dl->PathArcTo(C, mid, 0, 2 * PI, 96);
+    dl->PathStroke(Alpha(L.plate, .94f * e), band, ImDrawFlags_Closed);
+    between();
+    for (int k = 0; k < kSectors; k++) {
+        const float d = Direction(k) + PI / 8;
+        dl->AddLine(ImVec2(C.x + cosf(d) * (r + u * .006f), C.y + sinf(d) * (r + u * .006f)),
+                    ImVec2(C.x + cosf(d) * (R - u * .008f), C.y + sinf(d) * (R - u * .008f)), Alpha(L.rim, .8f * e),
+                    std::max(1.f, u * .0028f));
+    }
+    dl->AddCircle(C, R, Alpha(L.gold, e), 96, std::max(1.5f, u * .0045f));
+    dl->AddCircle(C, R - u * .011f, Alpha(L.rim, .75f * e), 96, std::max(1.f, u * .0022f));
+    dl->AddCircleFilled(C, r - u * .004f, Alpha(Mix(L.plate, IM_COL32(0, 0, 0, 255), .35f), .96f * e), 64);
+    dl->AddCircle(C, r, Alpha(L.rim, e), 64, std::max(1.f, u * .0035f));
+    dl->AddCircle(C, r - u * .009f, Alpha(L.gold, .55f * e), 64, std::max(1.f, u * .0018f));
+}
+
+// A page button, either side of the ring (dir -1 the left one)
+void PageButton(ImDrawList* dl, const State& s, int dir, float u, const Look& L, float e) {
+    const ImVec2 b(s.cx + dir * s.side, s.cy);
+    dl->AddCircleFilled(b, s.btn_r, Alpha(L.plate, .94f * e), 32);
+    dl->AddCircle(b, s.btn_r, Alpha(L.gold, e), 32, std::max(1.f, u * .0035f));
+    const float q = s.btn_r * .42f;
+    dl->AddTriangleFilled(ImVec2(b.x + dir * q, b.y), ImVec2(b.x - dir * q * .6f, b.y - q), ImVec2(b.x - dir * q * .6f, b.y + q),
+                          Alpha(L.ink, e));
+}
+
 // ---- the game's icons as a texture (grey: tinted as they are drawn)
 ImTextureData* g_tex = nullptr;
 std::uint32_t g_tex_serial = 0;
@@ -183,19 +242,78 @@ void Close(State& s) { s.open = false, s.hot = s.pressed = -1; }
 
 void Place(State& s, float w, float h, float scale) {
     s.w = w, s.h = h;
-    const bool area = s.aw > 0 && s.ah > 0;
-    const float x0 = area ? s.ax : 0, y0 = area ? s.ay : 0, W = area ? s.aw : w, H = area ? s.ah : h;
-    s.cx = x0 + W * .5f, s.cy = y0 + H * .455f;
-    s.r_out = H * .335f * scale, s.r_in = s.r_out * .37f;
-    s.side = s.r_out + H * .095f, s.btn_r = H * .052f;
+    float x0, y0, W, H, lx, hx, ly, hy;
+    Area(s, w, h, &x0, &y0, &W, &H);
+    // (1.2.1) at the player's size and place, inside the picture; the usual place the middle, a little above it
+    const float k = s.k = Room(s, W, H, x0, y0, &lx, &hx, &ly, &hy);
+    const float cx = s.at_x >= 0 ? lx + std::min(s.at_x, 1.f) * (hx - lx) : x0 + W * .5f;
+    const float cy = s.at_y >= 0 ? ly + std::min(s.at_y, 1.f) * (hy - ly) : y0 + H * .455f;
+    s.cx = hx > lx ? std::clamp(cx, lx, hx) : (lx + hx) * .5f;
+    s.cy = hy > ly ? std::clamp(cy, ly, hy) : (ly + hy) * .5f;
+    s.r_out = H * .335f * k * scale, s.r_in = s.r_out * .37f;
+    s.side = s.r_out + H * .095f * k, s.btn_r = H * .052f * k;
+    s.bx0 = s.cx - H * kReachX * k, s.bx1 = s.cx + H * kReachX * k;
+    s.by0 = s.cy - H * kReachUp * k, s.by1 = s.cy + H * kReachDown * k;
+}
+
+void PlaceAt(State& s, float w, float h, float x, float y) {
+    float x0, y0, W, H, lx, hx, ly, hy;
+    Area(s, w, h, &x0, &y0, &W, &H);
+    Room(s, W, H, x0, y0, &lx, &hx, &ly, &hy);
+    s.at_x = hx > lx ? std::clamp((x - lx) / (hx - lx), 0.f, 1.f) : .5f;
+    s.at_y = hy > ly ? std::clamp((y - ly) / (hy - ly), 0.f, 1.f) : .5f;
+    Place(s, w, h);
+}
+
+bool OverPlate(const State& s, float x, float y) {
+    const float u = (s.aw > 0 && s.ah > 0 ? s.ah : s.h) * s.k, half = s.r_out * .9f, px = PlateX(s, half * 2);
+    return fabsf(x - px) <= half && y >= s.cy + s.r_out + u * .015f && y <= s.cy + s.r_out + u * .095f;
+}
+
+bool Over(const State& s, float x, float y) {
+    if (hypotf(x - s.cx, y - s.cy) <= s.r_out * 1.05f) return true;
+    for (int dir = -1; dir <= 1; dir += 2)
+        if (hypotf(x - (s.cx + dir * s.side), y - s.cy) <= s.btn_r * 1.2f) return true;
+    return false;
+}
+
+void Preview(ImDrawList* dl, float w, float h, float a, const Look& L, State& s, const char* label, bool lit, int parts) {
+    Place(s, w, h);
+    const float u = (s.aw > 0 && s.ah > 0 ? s.ah : h) * s.k;
+    const float R = s.r_out, r = s.r_in, mid = (R + r) * .5f, band = R - r;
+    const ImVec2 C(s.cx, s.cy);
+    if (parts & kPreviewRing) {
+        dl->AddCircleFilled(C, R * 1.05f, IM_COL32(0, 0, 0, (int)(70 * a)), 96);
+        Ring(dl, C, R, r, u, L, a, [] {});
+        for (int k = 0; k < kSectors; k++) {  // (its places, empty)
+            const float d = Direction(k);
+            dl->AddCircle(ImVec2(C.x + cosf(d) * mid, C.y + sinf(d) * mid), band * .6f * .16f, Alpha(L.dim, .5f * a), 16,
+                          std::max(1.f, u * .002f));
+        }
+        for (int dir = -1; dir <= 1; dir += 2) PageButton(dl, s, dir, u, L, a);
+        if (lit) dl->AddCircle(C, R + u * .012f, Alpha(L.glow, a), 96, std::max(2.f, u * .006f));
+    }
+    if ((parts & kPreviewPlate) && label && *label) {  // (the plate under it, as the name's; lit: a gold edge)
+        ImFont* f = ImGui::GetFont();
+        const float ns = u * .036f;
+        const ImVec2 ts = f->CalcTextSizeA(ns, FLT_MAX, 0, label);
+        const float pw = ts.x + u * .07f, ph = ns * 1.6f, py = C.y + R + u * .055f, px = PlateX(s, pw);
+        const ImVec2 p0(px - pw * .5f, py - ph * .5f), p1(px + pw * .5f, py + ph * .5f);
+        dl->AddRectFilled(p0, p1, Alpha(L.plate, .94f * a), ph * .2f);
+        dl->AddLine(ImVec2(p0.x + ph * .3f, p0.y), ImVec2(p1.x - ph * .3f, p0.y), Alpha(L.gold, a), std::max(1.f, u * .003f));
+        dl->AddLine(ImVec2(p0.x + ph * .3f, p1.y), ImVec2(p1.x - ph * .3f, p1.y), Alpha(L.gold, a), std::max(1.f, u * .003f));
+        if (lit) dl->AddRect(p0, p1, Alpha(L.glow, a), ph * .2f, std::max(1.5f, u * .004f));  // (rounding, thickness)
+        dl->AddText(f, ns, ImVec2(px - ts.x * .5f, py - ts.y * .5f), Alpha(lit ? L.glow : L.ink, a), label);
+    }
 }
 
 void Draw(ImDrawList* dl, float w, float h, float a, const Content& c, State& s) {
     const float e = 1 - (1 - a) * (1 - a) * (1 - a);
     const Look& L = c.look;
-    const float u = s.aw > 0 && s.ah > 0 ? s.ah : h;  // (sizes in the picture's height: phones and PCs alike)
-    const float aw = s.aw > 0 && s.ah > 0 ? s.aw : w;
     Place(s, w, h, .9f + .1f * e);
+    // (sizes in the picture's height, at the size it has: phones and PCs alike; 1.2.1)
+    const float u = (s.aw > 0 && s.ah > 0 ? s.ah : h) * s.k;
+    const float aw = s.aw > 0 && s.ah > 0 ? s.aw : w, am = (s.aw > 0 && s.ah > 0 ? s.ah : h) * kMargin;
     const float R = s.r_out, r = s.r_in;
     const ImVec2 C(s.cx, s.cy);
     const int pages = std::max(1, (int)c.pages.size());
@@ -205,38 +323,26 @@ void Draw(ImDrawList* dl, float w, float h, float a, const Content& c, State& s)
     // the game dimmed behind it, a soft shadow under the ring
     dl->AddRectFilled(ImVec2(0, 0), ImVec2(w, h), IM_COL32(0, 0, 0, (int)(95 * e)));
     dl->AddCircleFilled(C, R * 1.05f, IM_COL32(0, 0, 0, (int)(110 * e)), 96);
-    // the ring: a dark plate, the lit place brighter
+    // the ring: a dark plate, the lit place brighter; the lines between the places, the rims
     const float mid = (R + r) * .5f, band = R - r;
-    dl->PathArcTo(C, mid, 0, 2 * PI, 96);
-    dl->PathStroke(Alpha(L.plate, .94f * e), band, ImDrawFlags_Closed);
-    for (int k = 0; k < kSectors; k++) {
-        const Item* it = ItemAt(c, s, k);
-        const bool hot = k == s.hot;
-        const float a0 = Direction(k) - PI / 8 + .012f, a1 = Direction(k) + PI / 8 - .012f;
-        if (hot) {
-            dl->PathArcTo(C, mid, a0, a1, 24);
-            dl->PathStroke(Alpha(L.plate_lit, e), band - u * .006f);
-            dl->PathArcTo(C, R - u * .006f, a0, a1, 24);
-            dl->PathStroke(Alpha(L.glow, e), u * .006f);
-            dl->PathArcTo(C, r + u * .004f, a0, a1, 16);
-            dl->PathStroke(Alpha(L.glow, .7f * e), u * .003f);
-        } else if (it && it->slot >= 0 && it->slot == c.on_bar && it->id > 0) {
-            dl->PathArcTo(C, mid, a0, a1, 24);  // (the item on the bar now: its place a little warmer)
-            dl->PathStroke(Alpha(Mix(L.plate, L.plate_lit, .45f), e), band - u * .006f);
+    Ring(dl, C, R, r, u, L, e, [&] {
+        for (int k = 0; k < kSectors; k++) {
+            const Item* it = ItemAt(c, s, k);
+            const bool hot = k == s.hot;
+            const float a0 = Direction(k) - PI / 8 + .012f, a1 = Direction(k) + PI / 8 - .012f;
+            if (hot) {
+                dl->PathArcTo(C, mid, a0, a1, 24);
+                dl->PathStroke(Alpha(L.plate_lit, e), band - u * .006f);
+                dl->PathArcTo(C, R - u * .006f, a0, a1, 24);
+                dl->PathStroke(Alpha(L.glow, e), u * .006f);
+                dl->PathArcTo(C, r + u * .004f, a0, a1, 16);
+                dl->PathStroke(Alpha(L.glow, .7f * e), u * .003f);
+            } else if (it && it->slot >= 0 && it->slot == c.on_bar && it->id > 0) {
+                dl->PathArcTo(C, mid, a0, a1, 24);  // (the item on the bar now: its place a little warmer)
+                dl->PathStroke(Alpha(Mix(L.plate, L.plate_lit, .45f), e), band - u * .006f);
+            }
         }
-    }
-    // the lines between the places, the rims
-    for (int k = 0; k < kSectors; k++) {
-        const float d = Direction(k) + PI / 8;
-        dl->AddLine(ImVec2(C.x + cosf(d) * (r + u * .006f), C.y + sinf(d) * (r + u * .006f)),
-                    ImVec2(C.x + cosf(d) * (R - u * .008f), C.y + sinf(d) * (R - u * .008f)), Alpha(L.rim, .8f * e),
-                    std::max(1.f, u * .0028f));
-    }
-    dl->AddCircle(C, R, Alpha(L.gold, e), 96, std::max(1.5f, u * .0045f));
-    dl->AddCircle(C, R - u * .011f, Alpha(L.rim, .75f * e), 96, std::max(1.f, u * .0022f));
-    dl->AddCircleFilled(C, r - u * .004f, Alpha(Mix(L.plate, IM_COL32(0, 0, 0, 255), .35f), .96f * e), 64);
-    dl->AddCircle(C, r, Alpha(L.rim, e), 64, std::max(1.f, u * .0035f));
-    dl->AddCircle(C, r - u * .009f, Alpha(L.gold, .55f * e), 64, std::max(1.f, u * .0018f));
+    });
 
     // the items
     const float side = band * .6f, fs = u * .036f;
@@ -286,14 +392,7 @@ void Draw(ImDrawList* dl, float w, float h, float a, const Content& c, State& s)
             else dl->AddCircle(q, dr, Alpha(L.dim, .8f * e), 12, std::max(1.f, u * .002f));
         }
         // the page buttons, either side of the ring
-        for (int dir = -1; dir <= 1; dir += 2) {
-            const ImVec2 b(C.x + dir * s.side, C.y);
-            dl->AddCircleFilled(b, s.btn_r, Alpha(L.plate, .94f * e), 32);
-            dl->AddCircle(b, s.btn_r, Alpha(L.gold, e), 32, std::max(1.f, u * .0035f));
-            const float q = s.btn_r * .42f;
-            dl->AddTriangleFilled(ImVec2(b.x + dir * q, b.y), ImVec2(b.x - dir * q * .6f, b.y - q), ImVec2(b.x - dir * q * .6f, b.y + q),
-                                  Alpha(L.ink, e));
-        }
+        for (int dir = -1; dir <= 1; dir += 2) PageButton(dl, s, dir, u, L, e);
     }
     if (!any) {
         const char* t = Words("Empty pouch", c.spanish);
@@ -311,29 +410,31 @@ void Draw(ImDrawList* dl, float w, float h, float a, const Content& c, State& s)
         ImGuiIO& io = ImGui::GetIO();  // (the titles' font: the second, a serif on phones; else the main one)
         ImFont* tf = io.Fonts->Fonts.Size > 1 ? io.Fonts->Fonts[1] : f;
         const ImVec2 ts = tf->CalcTextSizeA(ns, FLT_MAX, 0, t.c_str()), cs = f->CalcTextSizeA(ns * .85f, FLT_MAX, 0, n);
-        const float pw = ts.x + cs.x + u * .07f, ph = ns * 1.55f, py = C.y + R + u * .055f;
-        const ImVec2 p0(C.x - pw * .5f, py - ph * .5f), p1(C.x + pw * .5f, py + ph * .5f);
+        const float pw = ts.x + cs.x + u * .07f, ph = ns * 1.55f, py = C.y + R + u * .055f, px = PlateX(s, pw);
+        const ImVec2 p0(px - pw * .5f, py - ph * .5f), p1(px + pw * .5f, py + ph * .5f);
         const float na = e * (s.hot >= 0 ? 1.f : .7f);
         dl->AddRectFilled(p0, p1, Alpha(L.plate, .94f * na), ph * .2f);
         dl->AddLine(ImVec2(p0.x + ph * .3f, p0.y), ImVec2(p1.x - ph * .3f, p0.y), Alpha(L.gold, na), std::max(1.f, u * .003f));
         dl->AddLine(ImVec2(p0.x + ph * .3f, p1.y), ImVec2(p1.x - ph * .3f, p1.y), Alpha(L.gold, na), std::max(1.f, u * .003f));
-        const float tx = C.x - (ts.x + cs.x) * .5f;
+        const float tx = px - (ts.x + cs.x) * .5f;
         dl->AddText(tf, ns, ImVec2(tx, py - ts.y * .5f), Alpha(shown->usable ? L.ink : L.dim, na), t.c_str());
         if (n[0]) dl->AddText(f, ns * .85f, ImVec2(tx + ts.x, py - cs.y * .5f), Alpha(L.gold, na), n);
         if (!shown->usable && s.hot >= 0) {
             const char* why = Words("Can't be picked now", c.spanish);
             const ImVec2 ws = f->CalcTextSizeA(u * .028f, FLT_MAX, 0, why);
-            dl->AddText(f, u * .028f, ImVec2(C.x - ws.x * .5f, p1.y + u * .008f), Alpha(L.dim, na), why);
+            dl->AddText(f, u * .028f, ImVec2(PlateX(s, ws.x) - ws.x * .5f, p1.y + u * .008f), Alpha(L.dim, na), why);
         }
     } else {  // (the hint, in a quieter plate of its own)
         const char* hint = HintText(c, s);
-        const float hs = u * .029f;
-        const ImVec2 hz = f->CalcTextSizeA(hs, FLT_MAX, 0, hint);
-        const float pw = std::min(hz.x + u * .06f, aw - u * .04f), ph = hs * 1.8f, py = C.y + R + u * .05f;
-        const ImVec2 p0(C.x - pw * .5f, py - ph * .5f), p1(C.x + pw * .5f, py + ph * .5f);
+        float hs = u * .029f;
+        ImVec2 hz = f->CalcTextSizeA(hs, FLT_MAX, 0, hint);
+        const float room = aw - 2 * am - u * .06f;  // (1.2.1: larger, or in a narrow picture: its letters as small as fit)
+        if (hz.x > room && room > 0) hs *= std::max(.5f, room / hz.x), hz = f->CalcTextSizeA(hs, FLT_MAX, 0, hint);
+        const float pw = std::min(hz.x + u * .06f, aw - 2 * am), ph = hs * 1.8f, py = C.y + R + u * .05f, px = PlateX(s, pw);
+        const ImVec2 p0(px - pw * .5f, py - ph * .5f), p1(px + pw * .5f, py + ph * .5f);
         dl->AddRectFilled(p0, p1, Alpha(L.plate, .88f * e), ph * .5f);
         dl->AddRect(p0, p1, Alpha(L.rim, .7f * e), ph * .5f, std::max(1.f, u * .002f));  // (1.92.8: thickness, then flags)
-        dl->AddText(f, hs, ImVec2(C.x - hz.x * .5f, py - hz.y * .5f), Alpha(L.ink, .85f * e), hint);
+        dl->AddText(f, hs, ImVec2(px - hz.x * .5f, py - hz.y * .5f), Alpha(L.ink, .85f * e), hint);
     }
 }
 

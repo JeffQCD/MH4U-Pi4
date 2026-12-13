@@ -854,6 +854,13 @@ static inline const char* settings_text(int language, const char* english) {
         {"Item wheel", "Rueda de objetos"},  // (1.2: item_wheel_ui.h)
         {"Use the item picked on the wheel", "Usar el objeto elegido en la rueda"},
         {"Item wheel button", "Botón de la rueda de objetos"},
+        {"Wheel size", "Tamaño de la rueda"},  // (1.2.1: the item wheel's size and place, touch.cpp's editor too)
+        {"Wheel horizontal position", "Posición horizontal de la rueda"},
+        {"Wheel vertical position", "Posición vertical de la rueda"},
+        {"Item wheel: where it opens", "Rueda de objetos: dónde aparece"},
+        {"fits", "cabe"},
+        {"The item wheel: drag it where it should open, a pinch or - / + for its size  -  Reset puts it back in the middle",
+         "La rueda de objetos: arrástrala adonde quieras que se abra, pellizca o usa - / + para su tamaño  -  Restablecer la devuelve al centro"},
         {"Letters: off", "Letras: no"},
         {"Page %d of %d. Added named %s.png, a picture goes here by itself; %s-%s.png, with that weapon only.",
          "Página %d de %d. Agregada con el nombre %s.png, una imagen va acá sola; %s-%s.png, solo con esa arma."},

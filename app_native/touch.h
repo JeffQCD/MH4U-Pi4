@@ -21,6 +21,9 @@ void touch_reset();
 // (1.2) Buttons on the screen's Item wheel and Use the item picked on the wheel (item_wheel_ui.h)
 bool touch_item_wheel_on();
 bool touch_item_wheel_use();
+// (1.2.1) Where the item wheel opens and its size, the layout in use's (the editor's stand-in of it, Buttons on the screen's
+// Wheel size): item_wheel_panel.h State's at_x, at_y (-1 its usual place) and size
+void touch_item_wheel_spot(float *x, float *y, float *size);
 // The touch controls' vibration for a pressed control (town.cpp's plates too)
 void touch_haptic_tap();
 // What android_main.cpp knows of the game (ui_set_game_state). (The game's frame counter, for how long a quick tap is
@@ -50,6 +53,8 @@ void touch_set_bottom_default(bool shown);
 // settings button at its usual place goes to the screen's bottom-left corner when its column is over the picture, and
 // the controls over the menu are drawn faint (they work as ever; nothing moves).
 void touch_set_one_screen(bool on);
+// (1.2.1: "wheel_size", 0.50 .. 1.20, and "wheel_x", "wheel_y", where the item wheel opens: 0 .. 1 across and down the top
+// screen's picture, the usual place read as where it is now; the layout in use's, saved in its profile too)
 // The controls' settings (the settings panel's Controls tab), by their keys in touch_layout.txt: "controls" (auto, on,
 // off), "opacity" (0.20 .. 1.00), "camera_speed" (0.20 .. 5.00), "camera_smooth" (the drag's turn smoothed: 0 off .. 1,
 // 1.0.1), "attack_style" (0 the pill, 1 two buttons, 2 the corner

@@ -138,17 +138,21 @@ bool refresh() {  // (the content from the hooks' last read; false: no bar now)
     return true;
 }
 
+// (1.2.1) Where it opens and its size, the layout in use's (touch.cpp: the editor's preview of it, Wheel size)
+void spot() { touch_item_wheel_spot(&g_state.at_x, &g_state.at_y, &g_state.size); }
+
 void open(int way, float x, float y) {
     log_on();
     Port::Hooks::WatchWheel();
     refresh();
+    spot();
     item_wheel::Place(g_state, g_w, g_h);
     item_wheel::Open(g_state, g_content, way, x * g_w, y * g_h);
     g_open = true, g_in = SDL_GetTicks(), g_out = 0, g_tap_on = false, g_gone = 0;
     if (g_log > 0)
-        std::fprintf(stderr, "[Info] Item wheel: opened (%s), page %d of %d\n",
+        std::fprintf(stderr, "[Info] Item wheel: opened (%s), page %d of %d, at %.0f %.0f, size %.2f (asked %.2f)\n",
                      way == item_wheel::kDrag ? "held" : way == item_wheel::kHeld ? (g_by_mouse ? "a key" : "a controller") : "a tap",
-                     g_state.page + 1, (int)g_content.pages.size());
+                     g_state.page + 1, (int)g_content.pages.size(), g_state.cx, g_state.cy, g_state.k, g_state.size);
 }
 
 void close(const char* why) {
@@ -323,6 +327,7 @@ void item_wheel_frame(int w, int h, const SDL_FRect& top) {
     const bool on_top = top.w > 0 && top.h > 0;
     g_state.ax = on_top ? top.x : 0, g_state.ay = on_top ? top.y : 0;
     g_state.aw = on_top ? top.w : 0, g_state.ah = on_top ? top.h : 0;
+    spot();
     const Uint64 now = SDL_GetTicks();
     g_w = (float)w, g_h = (float)h;
     if (g_open) {

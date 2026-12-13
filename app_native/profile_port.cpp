@@ -284,6 +284,10 @@ Converted convert(const std::string &text, Game from, Game to, float aspect, boo
             continue;
         }
         if (key.compare(0, 7, "pc_hud_") == 0) continue;  // (the MHGU port's HUD without the touch controls: its own game's)
+        if (key == "item_wheel_place" || key == "item_wheel_size") {  // (1.2.1: where the item wheel opens on the game's main
+            later.push_back(line);                                   // picture and its size, the same in the four)
+            continue;
+        }
         if (key == "fps_counter" || key == "monster_bars" || key == "quick_items" || key == "item_zone" || key.compare(0, 4, "hud_") == 0) {
             if (ds_both) later.push_back(line);  // (the 3DS ports' own pieces: the same in the three)
             continue;
@@ -297,7 +301,13 @@ Converted convert(const std::string &text, Game from, Game to, float aspect, boo
             missing(key);
             continue;
         }
-        if (flipped(key, from, to) && x > 0) x = std::max(.01f, aspect - x);
+        // (1.2.1) the item wheel's button where the other port has it by default (not placed by the player: it follows the
+        // item bar there): this port's default, so that it follows the bar here too
+        if (key == "item_wheel" && (from == GAME_GU) != (to == GAME_GU) && fabsf(x - (from == GAME_GU ? .54f : .75f)) < 1e-3f &&
+            fabsf(y - .09f) < 1e-3f)
+            x = to == GAME_GU ? .54f : .75f;
+        else if (flipped(key, from, to) && x > 0)
+            x = std::max(.01f, aspect - x);
         snprintf(buf, sizeof buf, "%s %.4f %.4f %.3f\n", k.c_str(), x, y, s);
         out += buf;
         c.placed++;

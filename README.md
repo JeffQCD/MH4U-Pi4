@@ -197,6 +197,10 @@ in and out by hand.
   (held and slid to an item, or tapped and an item tapped), a long press on the item bar, a key on PC (G, with the
   mouse) or a controller button you choose (with the right stick) opens it. **Use the item picked on the wheel** (off
   by default) uses it at once
+- **Item wheel: where it opens and its size** (1.2.1; **Customize controls and HUD**, or **Wheel size** and its
+  horizontal and vertical position in **Controls**, **Buttons on the screen**): drag the ring's preview where it should
+  open and resize it (50–120 %); **Reset** puts it back in the middle at 100 %. Until you move it, the wheel's button
+  sits by the item bar.
 - **Control profiles from another port** (1.2; a profile's page, **Import from another game**): a profile of the MHGU,
   MHXX, MH4U or MH3U port on this device (`Documents/<game>/profiles`, the khorne-ports folder, or a .zip their
   **Export** made) comes into this one, and the controls this game hasn't are listed. Each port keeps a copy of its

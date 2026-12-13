@@ -274,6 +274,9 @@ struct Draft {
     // the touch controls (touch_layout.txt)
     int controls = 0, touch_opacity = 80, attack_style = 0;
     float camera = 1.0f;
+    // (1.2.1) the item wheel's size, %, and where it opens, % of its way across and down the top screen (touch.cpp's
+    // wheel_size, wheel_x, wheel_y: the layout in use's)
+    int wheel_size = 100, wheel_x = 50, wheel_y = 50;
     int camera_smooth = 0;  // the drag's turn smoothed, % (touch_layout.txt camera_smooth / 100; 0 off)
     std::vector<char> show = std::vector<char>(TB, 1);
     // a controller's (mh4u-app.ini's [Controls], controls.h): FACE_KEYS, STICK_KEYS, R3_KEYS by index; the camera's
@@ -1039,6 +1042,12 @@ Draft load() {
     if (!v.empty()) d.camera = std::clamp((float)std::round(std::atof(v.c_str()) * 20) / 20.f, .2f, 5.f);
     v = touch_setting("camera_smooth");
     if (!v.empty()) d.camera_smooth = std::clamp((int)std::lround(std::atof(v.c_str()) * 10) * 10, 0, 100);
+    v = touch_setting("wheel_size");  // (1.2.1)
+    if (!v.empty()) d.wheel_size = std::clamp((int)std::lround(std::atof(v.c_str()) * 100), 50, 120);
+    v = touch_setting("wheel_x");
+    if (!v.empty()) d.wheel_x = std::clamp((int)std::lround(std::atof(v.c_str()) * 100), 0, 100);
+    v = touch_setting("wheel_y");
+    if (!v.empty()) d.wheel_y = std::clamp((int)std::lround(std::atof(v.c_str()) * 100), 0, 100);
     v = touch_setting("attack_style");
     if (!v.empty()) d.attack_style = std::clamp(std::atoi(v.c_str()), 0, 2);
     for (int i = 0; i < TB; i++) {
@@ -1322,6 +1331,9 @@ bool save() {
     if (d.controls != o.controls) touch.emplace_back("controls", CONTROLS_KEYS[d.controls]);
     if (d.touch_opacity != o.touch_opacity) snprintf(text, sizeof text, "%.2f", d.touch_opacity / 100.f), touch.emplace_back("opacity", text);
     if (d.camera != o.camera) snprintf(text, sizeof text, "%.2f", d.camera), touch.emplace_back("camera_speed", text);
+    if (d.wheel_size != o.wheel_size) snprintf(text, sizeof text, "%.2f", d.wheel_size / 100.f), touch.emplace_back("wheel_size", text);
+    if (d.wheel_x != o.wheel_x) snprintf(text, sizeof text, "%.2f", d.wheel_x / 100.f), touch.emplace_back("wheel_x", text);
+    if (d.wheel_y != o.wheel_y) snprintf(text, sizeof text, "%.2f", d.wheel_y / 100.f), touch.emplace_back("wheel_y", text);
     if (d.camera_smooth != o.camera_smooth) snprintf(text, sizeof text, "%.2f", d.camera_smooth / 100.f), touch.emplace_back("camera_smooth", text);
     if (d.attack_style != o.attack_style) touch.emplace_back("attack_style", std::to_string(d.attack_style));
     for (int i = 0; i < TB; i++)
@@ -5604,6 +5616,17 @@ std::vector<Row> rows_for_view(bool* open) {
                 row.value = tr(on ? "On" : "Off");
                 row.toggle = on;
                 r.push_back(std::move(row));
+                // (1.2.1) under Item wheel: its size, and where it opens across and down (the layout editor's stand-in of
+                // it does the same; these, for a controller or keys alone); the layout in use's, kept in its profile
+                if (!strcmp(TOUCH_BUTTONS[i].key, "item_wheel")) {
+                    const bool wheel = s.draft.show[i] != 0;
+                    add_number(r, "tb.wheel.size", "Wheel size", &s.draft.wheel_size, 50, 120, 5, "%d%%", "wheel_size");
+                    r.back().enabled = wheel;
+                    add_number(r, "tb.wheel.x", "Wheel horizontal position", &s.draft.wheel_x, 0, 100, 5, "%d%%", "wheel_x");
+                    r.back().enabled = wheel;
+                    add_number(r, "tb.wheel.y", "Wheel vertical position", &s.draft.wheel_y, 0, 100, 5, "%d%%", "wheel_y");
+                    r.back().enabled = wheel;
+                }
             }
         }
         header(r, "tc.head", tr("Combined buttons"));
@@ -5942,8 +5965,14 @@ const Help HELP[] = {
      "Activado: la palanca de movimiento aparece donde apoyas el pulgar cerca de ella, y vuelve a su lugar al levantarlo. Desactivado: se queda donde está."},
     {"show_zr", "The kick (ZR) in a quest. In a town ZR opens the chat with its keyboard up, to write a line at once (as Minus in MHGU's Hub).",
      "La patada (ZR) en una misión. En un pueblo ZR abre el chat con su teclado, para escribir una línea enseguida (como Menos en el Hub de MHGU)."},
-    {"show_item_wheel", "In a quest, your Item Pouch as a ring of eight, page by page as the pouch keeps it: each item always in the same direction, so arranging the pouch arranges the wheel. Hold its button and slide to an item: letting go puts it on the item bar. A tap leaves it open for a tap on an item. A long press on the item bar opens it too. With a keyboard, hold G (Keybinds: Item wheel) and move the mouse; with a controller, hold the button you give it in Controls > Controller and tilt the right stick. Move its button or make it bigger in Customize controls and HUD.",
-     "En una misión, tu bolsa de objetos como un anillo de ocho, página por página como la guarda la bolsa: cada objeto siempre en la misma dirección, así que ordenar la bolsa ordena la rueda. Mantén su botón y desliza hasta un objeto: al soltar queda en la barra de objetos. Un toque la deja abierta para tocar un objeto. Mantener la barra de objetos también la abre. Con teclado, mantén G (Asignación de teclas: Rueda de objetos) y mueve el ratón; con mando, mantén el botón que le asignes en Controles > Mando e inclina la palanca derecha. Mueve su botón o agrándalo en Personalizar controles y HUD."},  // (1.2)
+    {"show_item_wheel", "In a quest, your Item Pouch as a ring of eight, page by page as the pouch keeps it: each item always in the same direction, so arranging the pouch arranges the wheel. Hold its button and slide to an item: letting go puts it on the item bar. A tap leaves it open for a tap on an item. A long press on the item bar opens it too. With a keyboard, hold G (Keybinds: Item wheel) and move the mouse; with a controller, hold the button you give it in Controls > Controller and tilt the right stick. In Customize controls and HUD you move its button and choose where the wheel opens and how large it is (Wheel size, below).",
+     "En una misión, tu bolsa de objetos como un anillo de ocho, página por página como la guarda la bolsa: cada objeto siempre en la misma dirección, así que ordenar la bolsa ordena la rueda. Mantén su botón y desliza hasta un objeto: al soltar queda en la barra de objetos. Un toque la deja abierta para tocar un objeto. Mantener la barra de objetos también la abre. Con teclado, mantén G (Asignación de teclas: Rueda de objetos) y mueve el ratón; con mando, mantén el botón que le asignes en Controles > Mando e inclina la palanca derecha. En Personalizar controles y HUD mueves su botón y eliges dónde se abre la rueda y su tamaño (Tamaño de la rueda, abajo)."},  // (1.2)
+    {"wheel_size", "The item wheel's size, 50 to 120 %: the ring, its icons, the counts, the page buttons and the name plate. It never leaves the top screen: where there is no room for the size you ask, it is as large as fits. Customize controls and HUD sizes it too, with its stand-in.",
+     "El tamaño de la rueda de objetos, de 50 a 120 %: el anillo, los íconos, las cantidades, los botones de página y la placa del nombre. Nunca sale de la pantalla de arriba: si no hay espacio para el tamaño que pides, queda lo más grande que cabe. También se cambia en Personalizar controles y HUD, con su vista previa."},
+    {"wheel_x", "Where the item wheel opens, across the top screen: 0 % as far left as it fits whole, 100 % as far right, 50 % the middle. Customize controls and HUD places it too: drag its stand-in.",
+     "Dónde se abre la rueda de objetos, a lo ancho de la pantalla de arriba: 0 % lo más a la izquierda que cabe entera, 100 % lo más a la derecha, 50 % el centro. También se ubica en Personalizar controles y HUD: arrastra su vista previa."},
+    {"wheel_y", "Where the item wheel opens, down the top screen: 0 % as high as it fits whole with its name plate, 100 % as low. The larger the wheel, the less room it has to move. Customize controls and HUD places it too.",
+     "Dónde se abre la rueda de objetos, a lo alto de la pantalla de arriba: 0 % lo más arriba que cabe entera con su placa, 100 % lo más abajo. Cuanto más grande es la rueda, menos espacio tiene para moverse. También se ubica en Personalizar controles y HUD."},
     {"show_item_wheel_use", "With the item wheel on: the item you pick on it is also used, as a tap on the item bar uses it (Y: with the weapon out, most weapons sheathe it first). Off: it is only put on the bar.",
      "Con la rueda de objetos activada: el objeto que elijas en ella también se usa, como lo usa un toque en la barra de objetos (Y: con el arma desenvainada, la mayoría de las armas primero la envainan). Apagado: solo queda en la barra."},
     {"ItemWheelPad", "A controller button that, held, opens the item wheel (with Item wheel on in Buttons on the screen): tilt the right stick toward an item and let go to pick it; L and R turn its page, B closes it. That button is the wheel's then, not the game's.",

@@ -215,6 +215,10 @@ partida se copia a mano.
   cantidades del juego. Se abre con su botón (mantener y deslizar hasta un objeto, o tocar y tocar un objeto), con una
   pulsación larga en la barra de objetos, con una tecla en PC (G, con el ratón) o con un botón del mando que elijas
   (con la palanca derecha). **Usar el objeto elegido en la rueda** (apagado por defecto) lo usa en el acto
+- **Rueda de objetos: dónde se abre y su tamaño** (1.2.1; **Personalizar controles y HUD**, o **Tamaño de la rueda** y
+  su posición horizontal y vertical en **Controles**, **Botones en la pantalla**): arrastra la vista previa del anillo
+  adonde quieras que se abra y cambia su tamaño (50–120 %); **Restablecer** la vuelve al centro y al 100 %. Mientras no
+  lo muevas, el botón de la rueda queda junto a la barra de objetos.
 - **Perfiles de controles de otro port** (1.2; la página de un perfil, **Importar de otro juego**): un perfil del port
   de MHGU, MHXX, MH4U o MH3U que esté en este equipo (`Documents/<juego>/profiles`, la carpeta de khorne-ports, o un
   .zip que hizo su **Exportar**) pasa a este, y se listan los controles que este juego no tiene. Cada port deja una

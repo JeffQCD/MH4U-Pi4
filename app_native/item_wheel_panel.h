@@ -17,6 +17,9 @@
 namespace item_wheel {
 
 constexpr int kSectors = 8;  // a page's places: 0 up, then clockwise (1 up-right, 2 right ... 7 up-left)
+// (1.2.1) The player's size for it (the settings' Wheel size, the layout editor's preview of it): 1 as 1.2's. At most
+// what fits whole in a picture of 5:3, 16:9 or 4:3 (the ring and its plate: about 4/5 of its height at 1)
+constexpr float kSizeMin = .5f, kSizeMax = 1.2f;
 
 // One place of a page: a slot of the pouch (-1: none, an empty place) and what it holds
 struct Item {
@@ -86,6 +89,13 @@ struct State {
     float btn_r = 0;
     float w = 0, h = 0;     // the window it was placed in
     float ax = 0, ay = 0, aw = 0, ah = 0;  // the part of the window to centre it in (the game's main picture), 0: all
+    // (1.2.1) where it opens and how large, the player's (the layout editor's preview of it, the settings' Wheel size):
+    // its middle's travel across and down the picture, 0 as far left or up as it fits whole, 1 as far right or down (-1
+    // the usual place: the middle, a little above it), and its size (kSizeMin..kSizeMax, 1 as 1.2's). Place keeps the
+    // ring, its page buttons and the plate under it inside the picture, smaller than asked where it has no room for it
+    float at_x = -1, at_y = -1, size = 1;
+    float k = 1;                           // (Place) the size it has there
+    float bx0 = 0, by0 = 0, bx1 = 0, by1 = 0;  // (Place) the room it takes there: the ring, its buttons, its plate
 };
 
 // What an input asks for
@@ -100,6 +110,19 @@ void Close(State& s);
 
 // Where it goes in a window of w x h pixels (State's ring and buttons), at `scale` of its size; Draw places it too
 void Place(State& s, float w, float h, float scale = 1);
+// (1.2.1) Its middle taken to (x, y), window pixels (the layout editor's drag): at_x, at_y for there, or as near as it
+// fits whole, at its size now
+void PlaceAt(State& s, float w, float h, float x, float y);
+// (1.2.1) The layout editor's stand-in for it, where it opens and at its size (placed so): the ring with its empty
+// places and its page buttons (parts 1), the plate under it with `label` (parts 2: the editor draws it over the HUD's
+// frames, the ring under them); `lit` the editor's pick, `a` its opacity
+enum { kPreviewRing = 1, kPreviewPlate = 2 };
+void Preview(ImDrawList* dl, float w, float h, float a, const Look& look, State& s, const char* label, bool lit,
+             int parts = kPreviewRing | kPreviewPlate);
+// (1.2.1) (x, y) on it as Place put it (the ring or a page button): the editor's finger, the mouse; and on the band
+// under the ring where the preview's plate is
+bool Over(const State& s, float x, float y);
+bool OverPlate(const State& s, float x, float y);
 // Draws it on `dl` over a window of w x h pixels; `a` its opening (0..1: it fades and grows in)
 void Draw(ImDrawList* dl, float w, float h, float a, const Content& c, State& s);
 
