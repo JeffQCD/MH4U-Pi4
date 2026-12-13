@@ -337,16 +337,16 @@ std::string heat_limit_path() {
 }
 }  // namespace
 
-bool app_heat_high() {
+int app_heat_limit() {
     std::ifstream in(heat_limit_path());
     std::string word;
     in >> word;
     for (char& ch : word) ch = static_cast<char>(std::tolower(static_cast<unsigned char>(ch)));
-    return word == "high";
+    return word == "high" ? HEAT_HIGH : word == "none" ? HEAT_NONE : HEAT_NORMAL;
 }
 
-bool app_heat_high_store(bool high) {
+bool app_heat_limit_store(int level) {
     std::ofstream out(heat_limit_path(), std::ios::trunc);
-    out << (high ? "high" : "normal") << "\n";
+    out << (level == HEAT_HIGH ? "high" : level == HEAT_NONE ? "none" : "normal") << "\n";
     return static_cast<bool>(out);
 }

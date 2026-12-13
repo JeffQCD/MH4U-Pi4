@@ -284,6 +284,7 @@ void load_locked() {
 
 // ---- lines
 void push_locked(Line l) {
+    if (g.port.shown) l.name = g.port.shown(l.name), l.text = g.port.shown(l.text);  // (1.2: Port::shown)
     l.serial = ++g.serial;
     if (!l.at) l.at = unix_now();
     std::deque<Line> &d = l.channel == FRIEND ? g.direct[l.peer] : g.chans[l.channel];

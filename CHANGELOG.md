@@ -2,6 +2,77 @@
 
 [Español más abajo](#español)
 
+## 1.2
+
+Install over 1.1. **MH4U asks you to build the game code again, once:** Build on this phone, or on the PC. Your save
+isn't touched.
+
+1.2 brings the item wheel, the damage numbers' **By hit** colours, a lighter game thread, the update from inside the app,
+khorne-ports for your saves, the public rooms' search, MH4U's own icon and colour (violet) and the fixes for what you reported in
+#mh-bug-reports after 1.1. The code library changes for the By hit colours and the game thread (a new id): when the app
+starts it shows the library's screen; tap **Build on this phone** (or make it again on the PC, as in the README's step
+3). On PC, unzip `MH4U-PC-1.2.zip` over your MH4U folder and press **Build the game code on this PC** when it asks. Your
+save, your settings and your control profiles stay as they are; your save stays in `%APPDATA%\MH4U` on PC. This one
+still goes in by hand; from 1.2 on, the official app and the official PC version can update themselves.
+
+
+### New: controls
+
+- **Item wheel** (gear, **Controls**, **Buttons on the screen**, **Item wheel**, off as it comes): the pouch as a ring
+  of 8 slots, each item always in the same direction, with the game's own icons, names and counts. Open it with its
+  button (held and slid to an item, or tapped and an item tapped), a long press on the item bar, a key on PC (G, with
+  the mouse) or a controller button you choose (with the right stick). **Use the item picked on the wheel** (off as it
+  comes) uses it at once.
+- **Control profiles from another port** (gear, **Controls**, **Control profiles**, a profile, **Import from another
+  game**): a profile of the MHGU, MHXX or MH3U port found on this device (`Documents/<game>/profiles`, the khorne-ports
+  folder, or a .zip their **Export** made) comes into this one; the controls this game hasn't are listed. Each port
+  keeps a copy of its profiles in `Documents/<game>/profiles` for the others.
+- **The locked run goes on** after a menu you open and close (touch controls): the stick's sprint lock and the auto-run
+  button take the run up again as the menu closes. While the menu is open, the stick moves its cursor.
+
+### New: hunting aids and speed
+
+- **Damage number colour: By hit** (gear, **Graphics & Audio**, **Screen and HUD**, **Hunting aids**): each hit's
+  colour as the game worked it out, as in the other ports: weak points orange, normal hits white, hard parts grey with
+  sparks, the element as a second, smaller number in its colour, a red spark on a critical hit and a blue line on a weak
+  one.
+- **A lighter game thread:** the game's thread id and its word copy are done by the app, with the same results; the
+  system calls of each frame drop from about 830 to about 50.
+- **MH4U's own icon and colour:** until 1.1 the app had MHGU's icon and colours. Now it has its own icon, and its whole
+  interface (the settings, the touch controls and their editor, the chat, the notices, the app's screens and the PC's)
+  goes to MH4U's colour, violet with the icon's gold, as the MHXX and MH3U ports have theirs.
+
+### New: the update, your saves, online
+
+- **Update from the app** (only the official app, Android and PC): when a new version is out, the app shows it at the
+  start with its size and **See changes**; **Update** downloads it from this project's Releases, checks its SHA-256 and
+  that it is signed with the official key, copies your save to the backups and installs it (gear, **System**, **Check
+  now** looks at once). Android asks you to confirm, and the first time to let the app install apps. If Play Protect
+  asks, tap **More details**, then **Install without scanning** (or **Install anyway**, depending on the phone), or
+  **Scan app** if you prefer; if it stopped the install, **Try again** on the app's screen asks again without
+  downloading anything. On PC (**F1**, **System**, **Check now**) the zip is checked, the game closes,
+  `MH4U-updater.exe` puts the new files in (never your saves, settings, mods or game code; if anything fails, everything
+  is put back) and the game opens again. A copy signed with another key keeps the notice that opens the release page.
+- **khorne-ports** (gear, **System**, **Your game**, **Save folder**, **Use khorne-ports (sync)**; Android and PC): one
+  folder for the saves of every port, `khorne-ports/MH4U`, for a sync app to carry between your PCs and phones. Your
+  save is copied and checked first, with a backup. If the folder already has another save, both are shown and you
+  choose. When another port already uses khorne-ports, the start offers it. **Sync between devices** explains the rest.
+- **Public rooms** (gear, **Multiplayer**): every room of this game, not only 40, with **Search** (part of a room's name
+  or of its host's), **Show** (with a free place, without a password) and pages of 10. Only MH4U's rooms are listed (USA
+  and Europe).
+- **Heat limit: No limit** (gear, **Graphics & Audio**, and the builder's screen), besides Normal and High (fan), with
+  its warning in red: the device can get very hot and use much more battery. At your own risk.
+
+### Fixed
+
+- **A combined A+X+R button while running** did X and A first and R a moment later: now all three together, as with R
+  held.
+- **The game closed at every start after a cheat was turned on** (one made for another version of the game, such as
+  "All Item Box Items x99 (Game Version 1.0 Rom)"): the error screen says a cheat was on and offers **Turn off the
+  cheats and open again**.
+- **Confirm and Back plates:** a quick tap is no longer lost.
+- **Chat lines in Japanese** (an MHXX player's) showed boxes: their kana now as romaji (the app's fonts have no Japanese).
+
 ## 1.1
 
 Install over 1.0.2.7. **No need to build the game code again.**
@@ -975,6 +1046,82 @@ MH4U for Android is free. Only the links khorne-hub gives are official: if you g
 came with ads, it isn't the official one. Check the APK's SHA-256 against the release's `.sha256` file.
 
 ## Español
+
+## 1.2
+
+Se instala encima de la 1.1. **El MH4U pide crear el código del juego otra vez, una sola vez:** Crear en este teléfono,
+o en la PC. Tu partida no se toca.
+
+La 1.2 trae la rueda de objetos, los colores **Por golpe** de los números de daño, un hilo del juego más liviano, la
+actualización desde la app, khorne-ports para tus partidas, la búsqueda en las salas públicas, el ícono y el color
+propios del MH4U (violeta) y los arreglos de lo que reportaron en #mh-bug-reports después de la 1.1. La librería de código cambia por los colores
+Por golpe y el hilo del juego (un id nuevo): al arrancar, la app muestra la pantalla de la librería; toca **Crear en
+este teléfono** (o créala de nuevo en la PC, como en el paso 3 del README). En PC, descomprime `MH4U-PC-1.2.zip` encima
+de tu carpeta del MH4U y toca **Crear el código del juego en esta PC** cuando lo pida. Tu partida, tus ajustes y tus
+perfiles de controles quedan como están; en PC tu partida queda en `%APPDATA%\MH4U`. Esta todavía se instala a mano;
+desde la 1.2, la app oficial y la versión de PC oficial se pueden actualizar solas.
+
+
+### Nuevo: controles
+
+- **Rueda de objetos** (engranaje, **Controles**, **Botones en la pantalla**, **Rueda de objetos**, viene apagada): la
+  bolsa como un anillo de 8 lugares, cada objeto siempre en la misma dirección, con los íconos, nombres y cantidades del
+  juego. Se abre con su botón (mantener y deslizar hasta un objeto, o tocar y tocar un objeto), con una pulsación larga
+  en la barra de objetos, con una tecla en PC (G, con el ratón) o con un botón del mando que elijas (con la palanca
+  derecha). **Usar el objeto elegido en la rueda** (viene apagado) lo usa en el acto.
+- **Perfiles de controles de otro port** (engranaje, **Controles**, **Perfiles de controles**, un perfil, **Importar de
+  otro juego**): un perfil del port de MHGU, MHXX o MH3U que esté en este equipo (`Documents/<juego>/profiles`, la
+  carpeta de khorne-ports, o un .zip que hizo su **Exportar**) pasa a este; se listan los controles que este juego no
+  tiene. Cada port deja una copia de sus perfiles en `Documents/<juego>/profiles` para los otros.
+- **La carrera trabada sigue** después de abrir y cerrar un menú (controles táctiles): la carrera trabada de la palanca y
+  el botón de correr solo la retoman al cerrarse el menú. Con el menú abierto, la palanca mueve su cursor.
+
+### Nuevo: ayudas de caza y velocidad
+
+- **Color de los números de daño: Por golpe** (engranaje, **Gráficos y audio**, **Pantalla y HUD**, **Ayudas de
+  caza**): el color de cada golpe como lo calculó el juego, como en los otros ports: punto débil naranja, golpe normal
+  blanco, parte dura gris con chispas, el elemento como un segundo número más chico de su color, una chispa roja en un
+  crítico y una línea azul en un golpe débil.
+- **Un hilo del juego más liviano:** el id del hilo y la copia de palabras del juego los hace la app, con los mismos
+  resultados; las llamadas al sistema de cada cuadro bajan de unas 830 a unas 50.
+- **El ícono y el color propios del MH4U:** hasta la 1.1 la app tenía el ícono y los colores del MHGU. Ahora tiene su
+  propio ícono, y toda su interfaz (las opciones, los controles táctiles y su editor, el chat, los avisos, las pantallas
+  de la app y las de PC) pasa al color del MH4U, violeta con el dorado del ícono, como los ports de MHXX y MH3U tienen
+  los suyos.
+
+### Nuevo: la actualización, tus partidas, en línea
+
+- **Actualizar desde la app** (solo la app oficial, Android y PC): cuando sale una versión nueva, la app la muestra al
+  arrancar con su tamaño y **Ver cambios**; **Actualizar** la descarga de Releases de este proyecto, comprueba su
+  SHA-256 y que esté firmada con la clave oficial, copia tu partida a las copias de respaldo y la instala (engranaje,
+  **Sistema**, **Buscar ahora** busca en el acto). Android te pide confirmar, y la primera vez que dejes a la app
+  instalar apps. Si Play Protect pregunta, toca **Más detalles** y después **Instalar sin analizar** (o **Instalar de
+  todos modos**, según el teléfono), o **Analizar app** si lo prefieres; si frenó la instalación, **Reintentar** en la
+  pantalla de la app vuelve a preguntar sin descargar nada. En PC (**F1**, **Sistema**, **Buscar ahora**) se comprueba el
+  zip, el juego se cierra, `MH4U-updater.exe` pone los archivos nuevos (nunca tus partidas, ajustes, mods ni el código
+  del juego; si algo falla, todo vuelve como estaba) y el juego se abre otra vez. Una copia firmada con otra clave sigue
+  con el aviso que abre la página de la versión.
+- **khorne-ports** (engranaje, **Sistema**, **Tu partida**, **Carpeta de partidas**, **Usar khorne-ports
+  (sincronizar)**; Android y PC): una carpeta para las partidas de todos los ports, `khorne-ports/MH4U`, para que una app
+  de sincronización la lleve entre tus PC y teléfonos. Antes se copia y se comprueba tu partida, con un respaldo. Si la
+  carpeta ya tiene otra partida, se muestran las dos y eliges. Si otro port ya usa khorne-ports, el inicio lo ofrece.
+  **Sincronizar entre dispositivos** explica el resto.
+- **Salas públicas** (engranaje, **Multijugador**): todas las salas de este juego, no solo 40, con **Buscar** (parte del
+  nombre de una sala o de su anfitrión), **Mostrar** (con lugar libre, sin contraseña) y páginas de 10. Solo aparecen
+  las salas de MH4U (de América y de Europa).
+- **Límite de calor: Sin límite** (engranaje, **Gráficos y audio**, y la pantalla de creación), además de Normal y Alto
+  (ventilador), con su aviso en rojo: el equipo puede calentarse mucho y gastar mucha más batería. Bajo tu riesgo.
+
+### Arreglado
+
+- **Un botón combinado A+X+R corriendo** hacía primero X y A y un momento después R: ahora los tres juntos, como con R
+  mantenido.
+- **El juego se cerraba en cada arranque después de prender un truco** (uno hecho para otra versión del juego, como
+  "All Item Box Items x99 (Game Version 1.0 Rom)"): la pantalla de error dice que había un truco encendido y ofrece
+  **Apagar los trucos y volver a abrir**.
+- **Placas Confirmar y Volver:** un toque rápido ya no se pierde.
+- **Las líneas del chat en japonés** (de un jugador del MHXX) salían como cuadros: ahora sus kana en romaji (las fuentes
+  de la app no tienen japonés).
 
 ## 1.1
 

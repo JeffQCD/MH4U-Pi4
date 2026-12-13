@@ -46,7 +46,8 @@ public class PicturesActivity extends Activity {
     /** The images folder (app_native/touch.cpp profiles_dir + "/images"). */
     static File folder(Activity a) {
         File chosen = SaveFolder.chosen(a);
-        File base = chosen != null ? new File(chosen, "layout profiles") : new File(AppHome.home(a), "layout profiles");
+        // (1.2: in khorne-ports the profiles stay on each device)
+        File base = chosen != null && !SaveFolder.inKhorne(chosen) ? new File(chosen, "layout profiles") : new File(AppHome.home(a), "layout profiles");
         return new File(base, "images");
     }
 
@@ -71,7 +72,7 @@ public class PicturesActivity extends Activity {
         box.setOrientation(LinearLayout.VERTICAL);
         int pad = Look.dp(this, 20);
         box.setPadding(pad, Look.dp(this, 14), pad, Look.dp(this, 16));
-        box.setBackground(Look.plate(this, Look.WINE, 6));
+        box.setBackground(Look.plate(this, Look.PAGE, 6));
         TextView title = Look.text(this, es ? "IMÁGENES DE LOS BOTONES" : "BUTTON PICTURES", 20, Look.GOLD, true);
         title.setGravity(Gravity.CENTER);
         box.addView(title);
@@ -83,7 +84,7 @@ public class PicturesActivity extends Activity {
             : "Pictures of your own for the touch buttons: PNG, JPG or WebP. Each one is copied, at most " + SIDE + " pixels a side, "
                 + "into the layout profiles' folder; then pick it in the layout editor with Picture. Named after a button "
                 + "(attack.png, dodge.png; bow-fire.png with a bow only) it goes on that button by itself: whole sets are shared so, "
-                + "a folder at once. What you add is your own responsibility.", 14, Look.CREAM, false);
+                + "a folder at once. What you add is your own responsibility.", 14, Look.TEXT, false);
         body.setPadding(0, Look.dp(this, 10), 0, Look.dp(this, 6));
         box.addView(body);
         TextView where = Look.text(this, (es ? "Carpeta: " : "Folder: ") + folder(this).getAbsolutePath(), 13, Look.GOLD, false);
@@ -131,7 +132,7 @@ public class PicturesActivity extends Activity {
         list.removeAllViews();
         File[] all = folder(this).listFiles(f -> f.isFile() && !f.getName().startsWith(".") && picture(f));
         if (all == null || all.length == 0) {
-            TextView none = Look.text(this, es ? "(ninguna todavía)" : "(none yet)", 13, Look.CREAM, false);
+            TextView none = Look.text(this, es ? "(ninguna todavía)" : "(none yet)", 13, Look.TEXT, false);
             none.setGravity(Gravity.CENTER);
             list.addView(none);
             return;
@@ -148,7 +149,7 @@ public class PicturesActivity extends Activity {
             LinearLayout.LayoutParams vp = new LinearLayout.LayoutParams(Look.dp(this, 40), Look.dp(this, 40));
             vp.setMargins(0, 0, Look.dp(this, 10), 0);
             r.addView(view, vp);
-            TextView name = Look.text(this, f.getName(), 14, Look.CREAM, false);
+            TextView name = Look.text(this, f.getName(), 14, Look.TEXT, false);
             name.setSingleLine(true);
             r.addView(name, new LinearLayout.LayoutParams(0, LinearLayout.LayoutParams.WRAP_CONTENT, 1));
             Button remove = Look.button(this, es ? "Quitar" : "Remove", false);
@@ -190,7 +191,7 @@ public class PicturesActivity extends Activity {
         }
         box.addView(tabs);
         String shown = dir.getAbsolutePath().substring(root.getAbsolutePath().length());
-        TextView where = Look.text(this, shown.isEmpty() ? "/" : shown, 13, Look.CREAM, false);
+        TextView where = Look.text(this, shown.isEmpty() ? "/" : shown, 13, Look.TEXT, false);
         where.setPadding(Look.dp(this, 4), Look.dp(this, 2), Look.dp(this, 4), Look.dp(this, 6));
         box.addView(where);
         LinearLayout items = new LinearLayout(this);
@@ -228,7 +229,7 @@ public class PicturesActivity extends Activity {
             }
         }
         if (kids == null || kids.length == 0) {
-            TextView none = Look.text(this, es ? "(vacío)" : "(empty)", 13, Look.CREAM, false);
+            TextView none = Look.text(this, es ? "(vacío)" : "(empty)", 13, Look.TEXT, false);
             none.setPadding(Look.dp(this, 6), Look.dp(this, 8), Look.dp(this, 6), Look.dp(this, 8));
             items.addView(none);
         }

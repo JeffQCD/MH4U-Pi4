@@ -23,6 +23,7 @@
 #include <fstream>
 #include <initializer_list>
 #include <iterator>
+#include <functional>
 #include <mutex>
 #include <sstream>
 #include <string_view>
@@ -161,6 +162,12 @@ struct Options {
     u32 job_poll_us = 0;
     // job_poll_all / MH4U_JOB_POLL_ALL (a measurement aid for the phones): job_poll_us at any cap, 60 and below too
     bool job_poll_all = false;
+    // (1.2) host_thread_id / MH4U_HOST_THREAD_ID: the game's svcGetThreadId answered without the system call (the
+    // GetThreadId hook point: the same ids, from the same table); host_memcpy / MH4U_HOST_MEMCPY: the game's word copy
+    // (0x0010ed68) done by the host's memcpy, with the registers and flags it leaves. On unless set off (off: a
+    // measurement aid, the game's own code as before)
+    bool host_thread_id = true;
+    bool host_memcpy = true;
                             // (or, with an fps above 60, that fps: see RefreshRate)
     float widescreen = 0;   // widescreen / MH4U_WIDESCREEN: top-screen aspect ratio, 0 = native
     bool widescreen_match = false;  // widescreen = match: the top screen takes the frontend's
@@ -382,6 +389,10 @@ void Set(Options& o, const std::string& key, const std::string& value) {
         o.refresh_rate = std::max(0.0f, std::strtof(value.c_str(), nullptr));
     } else if (key == "job_poll_all") {
         o.job_poll_all = IsOn(value);
+    } else if (key == "host_thread_id") {
+        o.host_thread_id = IsOn(value);
+    } else if (key == "host_memcpy") {
+        o.host_memcpy = IsOn(value);
     } else if (key == "job_poll_us") {
         o.job_poll_us = static_cast<u32>(std::clamp(std::strtol(value.c_str(), nullptr, 10), 0L, 1000L));
     } else if (key == "widescreen") {
@@ -549,6 +560,8 @@ Options LoadOptions(std::vector<std::string>& log) {
         {"MH4U_REFRESH_RATE", "refresh_rate"},
         {"MH4U_JOB_POLL_US", "job_poll_us"},
         {"MH4U_JOB_POLL_ALL", "job_poll_all"},
+        {"MH4U_HOST_THREAD_ID", "host_thread_id"},
+        {"MH4U_HOST_MEMCPY", "host_memcpy"},
         {"MH4U_PACE", "pace"},
         {"MH4U_LIMITER_SLEEP", "limiter_sleep"},
         {"MH4U_STEADY", "steady"},
@@ -836,6 +849,7 @@ void WideTransfer(RCtx* ctx);
 void UpdateQuestOverlay(RCtx* ctx);
 void UpdateGameState(RCtx* ctx);
 void ItemBarStep(RCtx* ctx);
+void ItemWheelStep(RCtx* ctx);  // (1.2: the item wheel, below)
 void TraceFilters();
 void EffectsApply(RCtx* ctx);
 void GrassApply(RCtx* ctx);
@@ -912,6 +926,7 @@ void Frame(RCtx* ctx, RFunc original) {
     UpdateQuestOverlay(ctx);
     UpdateGameState(ctx);
     ItemBarStep(ctx);
+    ItemWheelStep(ctx);  // (1.2: the app's item wheel: the pouch read, a pick put on the bar)
     HuntAids::Frame(ctx);  // (monsters on the map, damage numbers: hunt_aids.cpp)
 #ifndef __ANDROID__
     Presence::Frame(ctx);  // (where the player is, for the PC app's Discord Rich Presence: presence.cpp)
@@ -2899,6 +2914,126 @@ void ItemBarStep(RCtx* ctx) {
     }
 }
 
+// ── (1.2) The item wheel (WatchWheel, WheelPouchNow, PickWheelSlot): each game's frame point gives WheelFrame what its
+// hunter's pouch and bar are (WheelSide); WheelFrame reads the pouch while the app's wheel is open and takes a pick, past
+// the game's own checks, as the bar's own turn writes one. A pick the hunter can't take now waits a moment (a swing, a
+// roll), as a step of the bar's does, then is dropped.
+struct WheelSide {
+    int slots = 0, empty = -1, item_pages = 3, selected = -1;
+    int start = -2;  // where the bar's walk starts (-2: its empty place; MH3U's bar has none: its last slot)
+    std::function<void(int slot, u16* id, s16* count)> read;
+    std::function<int(int slot)> next;                     // the game's next slot the bar stops on, to the right
+    std::function<bool(u16 id, u8* icon, u8* colour)> look;  // (where the items' table is in memory)
+    std::function<bool()> may;                             // the hunter may pick an item now
+    std::function<int()> language;                         // the game's language now
+    std::function<u32(u8 colour)> tint;                    // a colour's RGBA, where the game has a table of them
+    std::function<void(int slot, bool right)> write;       // that slot on the bar, the turn that way
+};
+std::mutex wheel_mutex;
+Hooks::WheelPouch wheel_pouch;           // (wheel_mutex)
+std::atomic<s64> wheel_watch_at{0};      // WatchWheel
+std::atomic<s64> wheel_bar_at{0};        // the hunter's bar seen
+std::atomic<int> wheel_pick{-1};         // PickWheelSlot: a slot asked for, -1 none
+std::atomic<s64> wheel_pick_at{0};
+std::atomic<u32> wheel_picks{0};
+constexpr s64 WHEEL_WATCH = 1'500'000'000, WHEEL_BAR = 250'000'000, WHEEL_PICK_KEEP = 600'000'000;
+int wheel_log = -1;                      // MH4U_WHEEL_LOG=1 (or trace_state): the pouch as it changes, the picks
+
+void WheelFrame(const WheelSide& g) {
+    const s64 now = SteadyNs();
+    wheel_bar_at = now;
+    if (wheel_log < 0) wheel_log = std::getenv("MH4U_WHEEL_LOG") ? std::atoi(std::getenv("MH4U_WHEEL_LOG")) : 0;
+    const int pick = wheel_pick.load();
+    const s64 watch = wheel_watch_at.load();
+    if (pick < 0 && (watch == 0 || now - watch > WHEEL_WATCH)) return;
+    Hooks::WheelPouch p;
+    p.slots = std::min(g.slots, Hooks::WheelPouch::SLOTS), p.empty = g.empty, p.item_pages = g.item_pages;
+    p.selected = g.selected;
+    p.language = g.language ? g.language() : -1;
+    for (int i = 0; i < p.slots; ++i) {
+        g.read(i, &p.id[i], &p.count[i]);
+        p.icon[i] = p.colour[i] = 0xff;
+        if (g.look && p.id[i] != 0) g.look(p.id[i], &p.icon[i], &p.colour[i]);
+        if (g.tint && p.colour[i] != 0xff) p.tint[i] = g.tint(p.colour[i]);
+    }
+    int at = g.start != -2 ? g.start : g.empty;
+    for (int k = 0; k < p.slots && g.next; ++k) {
+        at = g.next(at);
+        if ((g.empty >= 0 && at == g.empty) || at < 0 || at >= p.slots || p.usable[at]) break;
+        p.usable[at] = 1, p.order[p.n_order++] = at;
+    }
+    bool changed;
+    {
+        std::lock_guard lock(wheel_mutex);
+        p.serial = wheel_pouch.serial + 1;
+        changed = std::memcmp(p.id, wheel_pouch.id, sizeof p.id) != 0 || std::memcmp(p.count, wheel_pouch.count, sizeof p.count) != 0 ||
+                  std::memcmp(p.usable, wheel_pouch.usable, sizeof p.usable) != 0 || p.selected != wheel_pouch.selected;
+        wheel_pouch = p;
+    }
+    if ((wheel_log > 0 || options.trace_state) && changed) {
+        std::string line = fmt::format("item wheel: frame {} pouch, on the bar {}:", frames, p.selected);
+        for (int i = 0; i < p.slots; ++i)
+            if (p.id[i] != 0) line += fmt::format(" {}={} x{}{}", i, p.id[i], p.count[i], p.usable[i] ? "" : "(no)");
+        LogInfo("{}", line);
+    }
+    if (pick < 0) return;
+    const bool may = g.may && g.may();
+    if (!may && now - wheel_pick_at.load() <= WHEEL_PICK_KEEP) return;  // (a moment more)
+    int expected = pick;
+    wheel_pick.compare_exchange_strong(expected, -1);
+    if (!may || pick >= p.slots || !p.usable[pick]) {
+        if (wheel_log > 0 || options.trace_state)
+            LogInfo("item wheel: slot {} not picked ({})", pick, !may ? "the hunter can't pick an item now" : "not on the bar");
+        return;
+    }
+    int from = -1, to = -1;
+    for (int k = 0; k < p.n_order; ++k) {
+        if (p.order[k] == p.selected) from = k;
+        if (p.order[k] == pick) to = k;
+    }
+    if (pick != p.selected && g.write) {  // (the bar's turn the shorter way round)
+        const int n = p.n_order + 1;
+        g.write(pick, from < 0 || ((to - from) % n + n) % n <= n / 2);
+    }
+    ++wheel_picks;
+    if (wheel_log > 0 || options.trace_state) LogInfo("item wheel: slot {} (item {}) on the bar, was {}", pick, p.id[pick], p.selected);
+}
+
+// MH4U: the hunter's pouch from its pouch object ([hunter+0xe30]: from +0x236 4 bytes a slot, u16 the item and s16 how
+// many; 46 slots, 44 the bar's empty place: 0x00b31fa4's own reads), its icon and colour from the items' table in the
+// game's data (20 bytes an item: +4 the icon's cell, +5 its colour; the Potion's 22, green), the turn as ItemBarStep's
+constexpr u32 HUNTER_POUCH = 0xe30, POUCH_SLOT0 = 0x236;
+extern GameAddr ITEM_TABLE;  // (the items' table, 0x00f029e4: below, with the rewards')
+void ItemWheelStep(RCtx* ctx) {
+    int weapon = -1;
+    const u32 hunter = LocalHunter(ctx, &weapon);
+    const u32 items = hunter ? rd32(ctx, hunter + HUNTER_ITEMS) : 0;
+    const u32 pouch = hunter ? rd32(ctx, hunter + HUNTER_POUCH) : 0;
+    const bool bar = item_bar_drawn_at != 0 && frames - item_bar_drawn_at <= ITEM_BAR_FRAMES;
+    if (!HeapPointer(items) || !HeapPointer(pouch) || !bar || GameMenuOpen(ctx) || !FN_ITEM_NEXT.Known()) return;
+    WheelSide g;
+    g.slots = 46, g.empty = 44, g.selected = rd16(ctx, items + ITEMS_SLOT);
+    g.read = [&](int i, u16* id, s16* n) {
+        *id = rd16(ctx, pouch + POUCH_SLOT0 + 4 * static_cast<u32>(i));
+        *n = static_cast<s16>(rd16(ctx, pouch + POUCH_SLOT0 + 2 + 4 * static_cast<u32>(i)));
+    };
+    g.next = [&](int i) { return static_cast<int>(CallGame(ctx, FN_ITEM_NEXT, {hunter, static_cast<u32>(i), 0}) & 0xffff); };
+    if (ITEM_TABLE.Known())
+        g.look = [&](u16 id, u8* icon, u8* colour) {
+            if (id >= 0x800) return false;
+            *icon = rd8(ctx, ITEM_TABLE + id * 20u + 4), *colour = rd8(ctx, ITEM_TABLE + id * 20u + 5);
+            return true;
+        };
+    g.may = [&]() { return ItemSelectAllowed(ctx, hunter); };
+    g.language = [&]() { return HeapPointer(rd32(ctx, GAME_CONTROL)) ? static_cast<int>(rd8(ctx, rd32(ctx, GAME_CONTROL) + 0x11)) : -1; };
+    g.write = [&](int i, bool right) {
+        wr16(ctx, items + ITEMS_SLOT, static_cast<u16>(i));
+        wr8(ctx, items + ITEMS_TURN, static_cast<u8>(rd8(ctx, items + ITEMS_TURN) | (right ? 2 : 4)));
+        if (const u32 sound = rd32(ctx, SOUND_MANAGER); sound != 0) CallGame(ctx, FN_PLAY_SOUND, {sound, SOUND_ITEM_TURN});
+    };
+    WheelFrame(g);
+}
+
 // ── Comforts after jM5557's MH4U QOL mods (github.com/jM5557/MH4U-QOL-Cheats; their "USA v1.1" is this v1.3.0's code) ──
 //
 // Their code patches change the game's code, which this port runs translated ahead of time: a patch like theirs needs a
@@ -4230,6 +4365,123 @@ void CameraTurnByInput(RCtx* ctx, RFunc original) {
     ctx->r[0] = r0;
 }
 
+// ── The game thread's cheap calls done by the host (1.2: docs/research/gamethread.md, "For the user to decide")
+
+/// The game's svcGetThreadId(u32* out, Handle) wrapper (0x001091f4: str r0, [sp, #-4]!; svc 0x37; ldr r2, [sp];
+/// str r1, [r2]; add sp, sp, #4; bx lr), some 790 calls a frame from the job loop (0x00bfa7ec) and others: the id the
+/// kernel's own look-up gives (Platform::GuestThreadId), with every register, the flags and the word below the stack
+/// as the wrapper leaves them, and no system call. A handle that is no thread's, the Azahar build or the deterministic
+/// mode: the wrapper itself, as before. Off: host_thread_id = off.
+// (tests: MH4N_TEST_HOST_CHECK=1) both hooks run the game's own code instead, and check that it leaves what the host's
+// way would have left: the registers, the flags, the copied bytes, the words below the stack (a line for each of the
+// first mismatches, and a count every 65536 calls)
+bool HostCheck() {
+    static const bool on = std::getenv("MH4N_TEST_HOST_CHECK") != nullptr;
+    return on;
+}
+void HostCheckCount(const char* what, bool same, const std::string& detail) {
+    static std::atomic<u32> calls{0}, wrong{0};
+    const u32 n = ++calls;
+    if (!same) {
+        const u32 w = ++wrong;
+        if (w <= 20) LogInfo("host check: {} differs from the game's code: {}", what, detail);
+    }
+    if ((n & 0xffff) == 0) LogInfo("host check: {} calls checked, {} different", n, wrong.load());
+}
+
+void GetThreadIdHook(RCtx* ctx, RFunc original) {
+    u32 id = 0;
+    if (!options.host_thread_id || !P().GuestThreadId(ctx->r[1], &id)) {
+        original(ctx);
+        return;
+    }
+    const u32 out = ctx->r[0], sp = ctx->r[13];
+    if (HostCheck()) {
+        const u32 r3 = ctx->r[3], r12 = ctx->r[12], fn = ctx->fn, fz = ctx->fz, fc = ctx->fc, fv = ctx->fv;
+        original(ctx);
+        const bool same = ctx->r[0] == 0 && ctx->r[1] == id && ctx->r[2] == out && ctx->r[3] == r3 &&
+                          ctx->r[12] == r12 && ctx->r[13] == sp && rd32(ctx, out) == id && rd32(ctx, sp - 4) == out &&
+                          ctx->fn == fn && ctx->fz == fz && ctx->fc == fc && ctx->fv == fv;
+        HostCheckCount("GetThreadId", same, fmt::format("r0 {:x} r1 {:x} (host {:x}) r2 {:x} r3 {:x}", ctx->r[0],
+                                                       ctx->r[1], id, ctx->r[2], ctx->r[3]));
+        return;
+    }
+    wr32(ctx, sp - 4, out);  // (its push of r0, left under the stack as the wrapper leaves it)
+    wr32(ctx, out, id);
+    ctx->r[0] = 0;  // (the kernel's success)
+    ctx->r[1] = id;
+    ctx->r[2] = out;
+    rc_hook_return(ctx);
+}
+
+/// What the game's word copy (0x0010ed68) leaves in the registers and flags for this call (its inputs in ctx, the
+/// source not yet overwritten): r0 and r1 past the copy, r2, r3 and ip its last values, N Z C its last tests.
+struct CopyOutcome {
+    u32 r0, r1, r2, r3, ip, fn, fz, fc;
+};
+CopyOutcome WordCopyOutcome(RCtx* ctx) {
+    const u32 d = ctx->r[0], s = ctx->r[1], n = ctx->r[2];
+    // the last loads: a 32-byte block's first word, then the 16, 8 and 4 byte tails' first words, then a halfword
+    const u32 t = n & 31, blocks = n >> 5;
+    u32 at = blocks * 32, r3 = ctx->r[3];
+    if (blocks != 0) r3 = rd32(ctx, s + at - 32);
+    if (t & 16) r3 = rd32(ctx, s + at), at += 16;
+    if (t & 8) r3 = rd32(ctx, s + at), at += 8;
+    if (t & 4) r3 = rd32(ctx, s + at), at += 4;
+    CopyOutcome o{d + n, s + n, t - 32, r3, (t & 3) << 30, 0, 1, (t >> 2) & 1};  // (r2: after its last "subs #32")
+    if ((t & 3) != 0) {  // lsls ip, r2, #30 did not end it: lsls r2, r2, #31, then a halfword (C) and a byte (N)
+        if (t & 2) o.r3 = rd16(ctx, s + at), at += 2;
+        o.r2 = (t & 1) ? rd8(ctx, s + at) : 0;
+        o.fn = t & 1, o.fz = (t & 1) ? 0 : 1, o.fc = (t >> 1) & 1;
+    }
+    return o;
+}
+
+/// The game's word copy (0x0010ed68, the C library's aligned memcpy: dst r0, src r1, size r2, 32-byte ldm/stm blocks
+/// then 16, 8, 4, 2 and 1; also fallen into by a few callers), some thousands of calls a frame: the host's copy of the
+/// same bytes, then the registers, the flags (WordCopyOutcome) and the eight words below the stack as the game's code
+/// leaves them (r4-r10 and lr pushed and popped). Copies that overlap (the game's forward order would matter), larger
+/// than 64 MiB or wrapping round the address space go to the game's own code, and so does every copy of the Azahar
+/// build (paged memory). Off: host_memcpy = off.
+void MemcpyHook(RCtx* ctx, RFunc original) {
+#ifdef RC_PAGED
+    original(ctx);
+#else
+    const u32 d = ctx->r[0], s = ctx->r[1], n = ctx->r[2];
+    if (!options.host_memcpy || n > (64u << 20) || d + n < d || s + n < s || (d != s && d < s + n && s < d + n)) {
+        original(ctx);
+        return;
+    }
+    const u32 sp = ctx->r[13];
+    const CopyOutcome o = WordCopyOutcome(ctx);
+    if (HostCheck()) {
+        std::vector<u8> bytes(ctx->mem + s, ctx->mem + s + std::min<u32>(n, 1u << 20));
+        u32 saved[12];
+        for (int k = 0; k < 12; ++k) saved[k] = ctx->r[4 + k];  // (r4-r15)
+        const u32 fv = ctx->fv;
+        original(ctx);
+        bool same = ctx->r[0] == o.r0 && ctx->r[1] == o.r1 && ctx->r[2] == o.r2 && ctx->r[3] == o.r3 &&
+                    ctx->r[12] == o.ip && ctx->fn == o.fn && ctx->fz == o.fz && ctx->fc == o.fc && ctx->fv == fv &&
+                    std::memcmp(ctx->mem + d, bytes.data(), bytes.size()) == 0;
+        for (int k = 0; k < 8; ++k) same = same && ctx->r[4 + k] == saved[k];  // (r4-r11 kept)
+        same = same && ctx->r[13] == sp && ctx->r[14] == saved[10];
+        for (u32 k = 0; k < 7; ++k) same = same && rd32(ctx, sp - 32 + 4 * k) == saved[k];
+        same = same && rd32(ctx, sp - 4) == saved[10];
+        HostCheckCount("the word copy", same,
+                       fmt::format("{:08x} <- {:08x} n {}: r0-r3 {:x} {:x} {:x} {:x} ip {:x} nzc {}{}{} (host {:x} {:x} "
+                                   "{:x} {:x} ip {:x} nzc {}{}{})", d, s, n, ctx->r[0], ctx->r[1], ctx->r[2], ctx->r[3],
+                                   ctx->r[12], ctx->fn, ctx->fz, ctx->fc, o.r0, o.r1, o.r2, o.r3, o.ip, o.fn, o.fz, o.fc));
+        return;
+    }
+    if (n != 0 && d != s) std::memcpy(ctx->mem + d, ctx->mem + s, n);
+    for (u32 k = 0; k < 7; ++k) wr32(ctx, sp - 32 + 4 * k, ctx->r[4 + k]);  // push {r4-r10, lr}
+    wr32(ctx, sp - 4, ctx->r[14]);
+    ctx->r[0] = o.r0, ctx->r[1] = o.r1, ctx->r[2] = o.r2, ctx->r[3] = o.r3, ctx->r[12] = o.ip;
+    ctx->fn = o.fn, ctx->fz = o.fz, ctx->fc = o.fc;
+    rc_hook_return(ctx);
+#endif
+}
+
 struct Hook {
     u32 addr;          // USA v1.3.0's (config/hooks.txt)
     const char* name;  // as in config/hooks.txt
@@ -4254,6 +4506,9 @@ constexpr Hook HOOKS[] = {
     {0x00ae65a4, "nLayout::objectConstants", LayoutObjectConstants},
     {0x00b92e24, "QuestHud::updatePanels", QuestPanels},
     {0x00827524, "uEnemy::netReceive", Online::EmReceive},
+    {0x00921f3c, "uEnemy::addPartDamage", HuntAids::PartDamage},  // (each hit as the hit step worked it out: By hit)
+    {0x001091f4, "svcGetThreadId", GetThreadIdHook},  // (the job loop's ~790 a frame, no system call: 1.2)
+    {0x0010ed68, "__rt_memcpy_w", MemcpyHook},  // (the game's word copy by the host's memcpy: 1.2)
     {0x002bc238, "uBloomFilter::render", FilterRender},
     {0x003b0804, "uMotionBlurFilter::render", FilterRender},
     {0x001b0890, "uDOFFilter::render", FilterRender},
@@ -4311,6 +4566,11 @@ std::vector<std::string> Install(const RCodeInfo& info) {
     WeaponTree::SetLog([](const std::string& line) { LogInfo("{}", line); });
     Online::Install(&P(), [](const std::string& line) { LogInfo("{}", line); });
     options = LoadOptions(log);
+    if (P().Deterministic()) {  // (its clock counts the game's cycles and system calls: the game's own code there)
+        options.host_thread_id = options.host_memcpy = false;
+    }
+    if (!options.host_thread_id) log.push_back("the game's GetThreadId: the system call (host_thread_id off)");
+    if (!options.host_memcpy) log.push_back("the game's word copy: its own code (host_memcpy off)");
     // (gather.cpp calls the game's functions only when this library has them at this version's addresses)
     if (const std::string why = Gather::Check(info); !why.empty()) log.push_back(why);
     if (const std::string why = OneScreen::Check(info); !why.empty()) log.push_back(why);
@@ -4518,6 +4778,8 @@ std::vector<std::string> Install(const RCodeInfo& info) {
             ++missing_hook_points;
         } else if (hook.addr == PANEL_PROCESS_TOUCH.Usa()) {
             panel_touch_allowed_return = addr + (PANEL_TOUCH_ALLOWED_RETURN - PANEL_PROCESS_TOUCH);
+        } else if (hook.fn == HuntAids::PartDamage) {
+            HuntAids::SetHitsHooked(true);  // (the app's By hit can colour the numbers: hunt_aids.cpp)
         }
     }
     if (info.title_id != 0 && info.hook_names && info.hook_count > 0 &&
@@ -4631,6 +4893,32 @@ void TapTargetCamera() {
 
 void HoldItemBarOpen(bool open) {
     item_open_asked = open;
+}
+
+void WatchWheel() {
+    wheel_watch_at = SteadyNs();
+}
+
+bool WheelPouchNow(WheelPouch* out) {
+    {
+        std::lock_guard lock(wheel_mutex);
+        *out = wheel_pouch;
+    }
+    return out->serial != 0 && WheelReady();
+}
+
+bool WheelReady() {
+    const s64 at = wheel_bar_at.load();
+    return at != 0 && SteadyNs() - at < WHEEL_BAR;
+}
+
+void PickWheelSlot(int slot) {
+    wheel_pick_at = SteadyNs();
+    wheel_pick = slot;
+}
+
+std::uint32_t WheelPicks() {
+    return wheel_picks.load();
 }
 
 void ScrollItemBar(int steps) {

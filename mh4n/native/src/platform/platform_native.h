@@ -119,6 +119,9 @@ public:
     // The file system's: fs::HasReadableGameDlc and fs::BackUpGameSave (services/fs/dlc_titles.h).
     bool DlcInstalled() override;
     std::string BackUpSave(const std::string& what, std::string* error) override;
+    // The kernel's own look-up of svcGetThreadId (kernel/svc.cpp), in place.
+    bool GuestThreadId(std::uint32_t handle, std::uint32_t* id) override;
+    bool Deterministic() override;
 
     // ---- what the renderer (N2b) reads -----------------------------------------------------------
     std::uint32_t TopScreenRows() const;      // 0 until the hooks set it

@@ -1,8 +1,9 @@
 // Hunting aids (1.0.1, the owner's: "in the app, off by default"): the large monsters always on the game's maps, and
 // the damage of each hit as a number over the monster. Graphics & Audio > Screen and HUD. The port does both from the
-// game's memory, without a new code library (mh4n port/src/hunt_aids.cpp: monsters_on_map and damage_numbers in
-// mh4u.ini, applied at the game's next frame); the numbers are drawn by the app over the top screen (hunt_numbers.cpp),
-// never in the game's picture. Included by settings_panel.cpp.
+// game's memory (mh4n port/src/hunt_aids.cpp: monsters_on_map and damage_numbers in mh4u.ini, applied at the game's
+// next frame; 1.2's By hit colour also reads each hit at a hook point of its own, which gave the code library a new id);
+// the numbers are drawn by the app over the top screen (hunt_numbers.cpp), never in the game's picture. Included by
+// settings_panel.cpp.
 void hunt_aids_rows(std::vector<Row>& r) {
     header(r, "hunt.header", en_es("Hunting aids", "Ayudas de caza"));  // (1.0.2: the MHGU port's section, its name)
     add_switch(r, "hunt.map", en_es("Monsters always on the map", "Monstruos siempre en el mapa"),
@@ -29,7 +30,7 @@ void hunt_aids_rows(std::vector<Row>& r) {
     // the numbers' look ([Graphics] DamageNumberSize / DamageNumberColour in mh4u-app.ini, hunt_numbers.cpp): Medium and
     // White are the look they had when they came
     static const char* const SIZE_KEYS[] = {"small", "medium", "large"};
-    static const char* const COLOUR_KEYS[] = {"white", "yellow", "red", "blue", "green"};
+    static const char* const COLOUR_KEYS[] = {"white", "yellow", "red", "blue", "green", "byhit"};
     static const char* const STYLE_KEYS[] = {"classic", "outline", "compact", "burst"};
     add_choice(r, "hunt.numbers.size", en_es("Damage number size", "Tamaño de los números de daño"),
                index_of(SIZE_KEYS, 3, s.draft.number_size),
@@ -38,14 +39,21 @@ void hunt_aids_rows(std::vector<Row>& r) {
     r.back().help = en_es("How big the damage numbers are on the top screen. It applies at once.",
                           "Qué tan grandes se ven los números de daño en la pantalla de arriba. Se aplica al momento.");
     add_choice(r, "hunt.numbers.colour", en_es("Damage number colour", "Color de los números de daño"),
-               index_of(COLOUR_KEYS, 5, s.draft.number_colour),
+               index_of(COLOUR_KEYS, 6, s.draft.number_colour),
                {en_es("White", "Blanco"), en_es("Yellow", "Amarillo"), en_es("Red", "Rojo"), en_es("Light blue", "Celeste"),
-                en_es("Green", "Verde")},
+                en_es("Green", "Verde"), en_es("By hit", "Por golpe")},
                [](int v) { s.draft.number_colour = COLOUR_KEYS[v]; }, "DamageNumberColour", s.draft.number_colour);
     r.back().help = en_es("The damage numbers' colour, always with a dark outline so they read on any ground. It applies "
-                          "at once.",
+                          "at once. By hit: each hit's own, as the game worked it out: a weak point orange, a normal hit "
+                          "white, a hard part (where the weapon bounces) grey, fixed damage (bombs, shells) blue-green, "
+                          "poison and other hunters' hits white; the element's damage a second, smaller number in its "
+                          "colour; a critical hit with a red spark, a feeble one with a blue line under it.",
                           "El color de los números de daño, siempre con un borde oscuro para que se lean sobre cualquier "
-                          "fondo. Se aplica al momento.");
+                          "fondo. Se aplica al momento. Por golpe: el de cada golpe, como lo calculó el juego: punto débil "
+                          "naranja, golpe normal blanco, parte dura (donde rebota el arma) gris, daño fijo (bombas, "
+                          "balas) verde azulado, veneno y golpes de otros cazadores blanco; el daño del elemento, un "
+                          "segundo número más chico de su color; un golpe crítico con una chispa roja, uno débil con "
+                          "una línea azul debajo.");
     add_choice(r, "hunt.numbers.style", en_es("Damage number style", "Estilo de los números de daño"),
                index_of(STYLE_KEYS, 4, s.draft.number_style),
                {en_es("Classic", "Clásico"), en_es("Outlined", "Con contorno"), en_es("Compact", "Compacto"),

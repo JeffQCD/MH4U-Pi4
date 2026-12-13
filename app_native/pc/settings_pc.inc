@@ -1,6 +1,9 @@
 // MH4U for PC: the PC's own settings rows (settings_pc.h), included by settings_panel.cpp (Windows only): MHGU for PC's
 // same rows and words where it has them.
 void open_page(const std::string& id);  // (further down settings_panel.cpp)
+// (tests: pc_settings_test_page logs a page's rows; MENU_ENTRY names its entries by __LINE__, so this file's lines never
+// fall on settings_hunt_aids.inc's)
+std::vector<Row> page_rows(const std::string& id);
 }  // namespace
 
 void pc_draft_load(PcDraft& d) {
@@ -46,6 +49,12 @@ void pc_settings_test_page(const std::string& at) {
         if (id.compare(0, slash, page_ids[i]) == 0) first_page(i);
     if (slash != std::string::npos) open_page(id);
     if (hash != std::string::npos) focus(at.substr(hash + 1));
+    // (tests) the page's rows in the log, all of them (a screenshot shows the first ones): "[app] test rows <page>: ..."
+    for (const Row& row : page_rows(id)) {
+        const std::string value = row.toggle >= 0 ? (row.toggle ? "on" : "off") : row.value;
+        std::fprintf(stderr, "[app] test rows %s: %s%s%s%s%s\n", id.c_str(), row.header ? "## " : row.note ? "- " : "",
+                     row.title.c_str(), value.empty() ? "" : " = ", value.c_str(), row.enabled ? "" : " (greyed)");
+    }
 }
 void pc_settings_test_save() { s.save_request = true; }
 

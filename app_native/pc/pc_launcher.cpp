@@ -5,6 +5,7 @@
 // starts the game with it. When the folder lacks only the code library (missing, or made by other tools), its builder's
 // page makes it here (pc_builder.cpp; MHGU for PC's page, Android's BuilderActivity).
 #include <SDL3/SDL.h>
+#include "../app_palette.h"
 
 #include <algorithm>
 #include <atomic>
@@ -12,6 +13,7 @@
 #include <cstdio>
 #include <cstring>
 #include <filesystem>
+#include <functional>
 #include <fstream>
 #include <mutex>
 #include <string>
@@ -246,12 +248,13 @@ namespace {
 
 // ---- the screen ----------------------------------------------------------------------------------
 
-// the settings menu's Hunter theme (settings_panel.cpp, MHGU for PC's launcher): wine, the game's red header, gold
-const ImU32 PANEL = IM_COL32(50, 25, 24, 255), GOLD = IM_COL32(236, 212, 44, 255), GOLD_BRIGHT = IM_COL32(255, 232, 84, 255),
-            TEXT = IM_COL32(242, 238, 232, 255), DIM = IM_COL32(196, 176, 166, 255), WARN = IM_COL32(255, 120, 96, 255),
-            BRONZE = IM_COL32(96, 58, 34, 255), BRONZE_LIT = IM_COL32(150, 98, 46, 255), PLATE = IM_COL32(66, 34, 30, 255),
-            OK = IM_COL32(150, 214, 110, 255), HEADER = IM_COL32(108, 46, 46, 255), RED_RULE = IM_COL32(176, 34, 30, 255),
-            GREEN_RULE = IM_COL32(80, 142, 54, 255);
+// the settings menu's Hunter theme (settings_panel.cpp, MHGU for PC's launcher): the MH4U's dusk violet (app_palette.h,
+// the app's icon), a violet header with its amethyst and snow rules (RED_RULE, GREEN_RULE), gold
+const ImU32 PANEL = pal::PANEL, GOLD = pal::GOLD, GOLD_BRIGHT = pal::GLOW,
+            TEXT = pal::INK, DIM = pal::INK_DIM, WARN = pal::WARN,
+            BRONZE = pal::BUTTON, BRONZE_LIT = pal::BUTTON_LIT, PLATE = pal::POPUP,
+            OK = IM_COL32(150, 214, 110, 255), HEADER = pal::TIDE, RED_RULE = pal::RULE_OUT,
+            GREEN_RULE = pal::RULE_IN;
 bool g_es;
 const char* T(const char* en, const char* es) { return g_es ? es : en; }
 
@@ -290,7 +293,7 @@ std::string Minutes(int64_t ms) {
 bool Button(const char* label, ImVec2 size, bool primary, bool enabled = true) {
     if (!enabled) ImGui::BeginDisabled();
     ImGui::PushStyleColor(ImGuiCol_Button, ImGui::ColorConvertU32ToFloat4(primary ? BRONZE_LIT : BRONZE));
-    ImGui::PushStyleColor(ImGuiCol_ButtonHovered, ImGui::ColorConvertU32ToFloat4(IM_COL32(176, 145, 24, 255)));
+    ImGui::PushStyleColor(ImGuiCol_ButtonHovered, ImGui::ColorConvertU32ToFloat4(pal::FACE_LIT));
     ImGui::PushStyleColor(ImGuiCol_ButtonActive, ImGui::ColorConvertU32ToFloat4(GOLD));
     ImGui::PushStyleColor(ImGuiCol_Border, ImGui::ColorConvertU32ToFloat4(GOLD));
     ImGui::PushStyleVar(ImGuiStyleVar_FrameBorderSize, 2.f);
@@ -1020,7 +1023,7 @@ std::string pc_launcher(const PcGameFolder& current, bool es, bool open_builder)
         }
         ImGui::End();
         ImGui::Render();
-        SDL_SetRenderDrawColor(ren, 50, 25, 24, 255);
+        SDL_SetRenderDrawColor(ren, pal::red(PANEL), pal::green(PANEL), pal::blue(PANEL), 255);
         SDL_RenderClear(ren);
         ImGui_ImplSDLRenderer3_RenderDrawData(ImGui::GetDrawData(), ren);
         if (!shot_now.empty()) {
@@ -1060,6 +1063,17 @@ std::string pc_launcher(const PcGameFolder& current, bool es, bool open_builder)
     SDL_DestroyWindow(win);
     std::fprintf(stderr, "[app] the game folder screen: %s\n", result.empty() ? "left" : ("play " + result).c_str());
     return result;
+}
+
+// (1.2) pc_work_screen's work, while pc_message_screen shows it (the in-app update's download: pc_updates.cpp)
+const std::function<bool(std::string*, float*)>* g_work = nullptr;
+
+int pc_work_screen(const std::string& title, const std::string& text, const std::function<bool(std::string*, float*)>& poll,
+                   const std::vector<std::string>& pair, bool es, const char* shot) {
+    g_work = &poll;
+    const int answer = pc_message_screen(title, text, {}, pair, es, shot);
+    g_work = nullptr;
+    return answer;
 }
 
 int pc_message_screen(const std::string& title, const std::string& text, const std::vector<std::string>& wide,
@@ -1116,6 +1130,9 @@ int pc_message_screen(const std::string& title, const std::string& text, const s
         ImGui_ImplSDLRenderer3_NewFrame();
         ImGui_ImplSDL3_NewFrame();
         ImGui::NewFrame();
+        std::string work_line;  // (pc_work_screen: the work under the text, until it is over)
+        float work_fill = -1;
+        if (g_work != nullptr && !(*g_work)(&work_line, &work_fill)) answer = -2, running = false;
         const ImGuiViewport* vp = ImGui::GetMainViewport();
         ImGui::SetNextWindowPos(vp->Pos);
         ImGui::SetNextWindowSize(vp->Size);
@@ -1131,12 +1148,13 @@ int pc_message_screen(const std::string& title, const std::string& text, const s
                           GREEN_RULE);
         dl->AddText(ImVec2(vp->Pos.x + pad, vp->Pos.y + (band - fsz) * .5f), GOLD, title.c_str());
         // the buttons from the bottom: the pair side by side last, each wide one on a row of its own above it
-        const float bh = fsz * 2.2f, gap = pad * .5f;
+        const float bh = fsz * 2.2f, gap = pad * .5f, work_h = g_work != nullptr ? fsz * 2.6f : 0;
         const int rows = static_cast<int>(wide.size()) + (pair.empty() ? 0 : 1);
         const float top_buttons = vp->Size.y - pad - rows * bh - (rows - 1) * gap;
         if (frame == 2) {  // (the window as tall as its text and buttons need, 300 to 820 points, centred again)
             const float text_h = ImGui::CalcTextSize(text.c_str(), nullptr, false, w - st.WindowPadding.x * 2).y;
-            const float want = band + pad + text_h + st.WindowPadding.y * 2 + gap + rows * bh + (rows - 1) * gap + pad;
+            // (a line to spare: a text just over the lowest height got a scroll bar for its last line)
+            const float want = band + pad + text_h + st.WindowPadding.y * 2 + gap + work_h + rows * bh + (rows - 1) * gap + pad + fsz;
             int ww = 0, wh = 0, pw = 0, ph = 0;
             SDL_GetWindowSize(win, &ww, &wh);
             SDL_GetWindowSizeInPixels(win, &pw, &ph);
@@ -1149,11 +1167,20 @@ int pc_message_screen(const std::string& title, const std::string& text, const s
             }
         }
         ImGui::SetCursorPos(ImVec2(pad, band + pad));
-        ImGui::BeginChild("##text", ImVec2(w, top_buttons - gap - band - pad), ImGuiChildFlags_AlwaysUseWindowPadding);
+        ImGui::BeginChild("##text", ImVec2(w, top_buttons - gap - band - pad - work_h), ImGuiChildFlags_AlwaysUseWindowPadding);
         ImGui::PushTextWrapPos(0);
         Wrapped(text, TEXT);
         ImGui::PopTextWrapPos();
         ImGui::EndChild();
+        if (g_work != nullptr) {  // (the bar and its line, between the text and the buttons)
+            const float r = fsz * .35f, x0 = vp->Pos.x + pad, y0 = vp->Pos.y + top_buttons - gap - work_h + fsz * .4f;
+            const ImVec2 a(x0, y0), b(x0 + w, y0 + 2 * r);
+            dl->AddRectFilled(a, b, PLATE, r);
+            if (work_fill > 0) dl->AddRectFilled(a, ImVec2(x0 + std::max(2 * r, w * std::min(work_fill, 1.f)), b.y), GOLD, r);
+            dl->AddRect(a, b, GOLD, r, std::max(1.f, scale));  // (its thickness: Dear ImGui 1.92.8 has it before the flags)
+            const ImVec2 ts = ImGui::CalcTextSize(work_line.c_str());
+            dl->AddText(ImVec2(x0 + (w - ts.x) * .5f, b.y + fsz * .35f), DIM, work_line.c_str());
+        }
         float y = top_buttons;
         for (size_t i = 0; i < wide.size(); i++, y += bh + gap) {
             ImGui::SetCursorPos(ImVec2(pad, y));
@@ -1171,7 +1198,7 @@ int pc_message_screen(const std::string& title, const std::string& text, const s
         }
         ImGui::End();
         ImGui::Render();
-        SDL_SetRenderDrawColor(ren, 50, 25, 24, 255);
+        SDL_SetRenderDrawColor(ren, pal::red(PANEL), pal::green(PANEL), pal::blue(PANEL), 255);
         SDL_RenderClear(ren);
         ImGui_ImplSDLRenderer3_RenderDrawData(ImGui::GetDrawData(), ren);
         if (shot != nullptr && frame == 20) {  // (a test: the screen saved, then the answer it was given)

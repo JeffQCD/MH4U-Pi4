@@ -30,6 +30,10 @@ in and out by hand.
   - **PC to phone:** in the emulator, right-click the game, **Open Save Data Location**, and copy that folder into the Drive
     folder the phone syncs. On the phone, once the sync app has brought it down: gear, **System**, **Your game**, **Import
     save**, **Choose a folder**, and pick it.
+- **From 1.2, khorne-ports:** the app and MH4U for PC (this repository's) can share one save: in each, **Save folder**,
+  **Use khorne-ports (sync)**. On the PC it offers Google Drive for desktop's My Drive (or OneDrive, Dropbox or a folder
+  you choose), on the phone `khorne-ports` in its storage, which a sync app keeps the same as that Drive folder; **Sync
+  between devices** explains it step by step. The emulators' way above still works.
 - Play on one device at a time, and save before you switch. On the phone the save it replaces is kept in `save_backups`.
   More: [Import your save](#import-your-save) and [Export your save](#export-your-save).
 
@@ -88,6 +92,11 @@ in and out by hand.
   cores and raises the clocks sooner, and the phone build goes one heat step further and pauses with the battery at
   52 °C instead of 47 °C. On a phone without a fan it can get too hot and drain the battery faster: at your own risk
 - **FPS counter size:** Small, Medium (by default) or Large
+- **The app in MH4U's own colour** (1.2): the settings, the touch controls and their editor, the chat, the notices and
+  the app's screens in the night violet and gold of MH4U's own icon (until 1.1 it had MHGU's icon and colours), as the
+  MHXX and MH3U ports have theirs
+- **Heat limit: No limit** (1.2; gear, **Graphics & Audio**, and on the builder's screen), besides **Normal** and **High
+  (fan)**, with its warning in red: the device can get very hot and use much more battery. At your own risk
 
 ### Touch controls
 
@@ -183,6 +192,17 @@ in and out by hand.
   buttons; in **Single-screen mode** they show where its menu has none, at the bottom left beside its help line
 - **Weapon tree: show what's ahead** (gear, **Graphics & Audio**, **Screen and HUD**, **Hunting aids**, off by default):
   the weapon tree names every upgrade of the line, with its stats and materials, instead of a "?" after the next step
+- **Item wheel** (1.2; gear, **Controls**, **Buttons on the screen**, **Item wheel**, off by default): the pouch as a
+  ring of 8 slots, each item always in the same direction, with the game's own icons, names and counts. Its button
+  (held and slid to an item, or tapped and an item tapped), a long press on the item bar, a key on PC (G, with the
+  mouse) or a controller button you choose (with the right stick) opens it. **Use the item picked on the wheel** (off
+  by default) uses it at once
+- **Control profiles from another port** (1.2; a profile's page, **Import from another game**): a profile of the MHGU,
+  MHXX, MH4U or MH3U port on this device (`Documents/<game>/profiles`, the khorne-ports folder, or a .zip their
+  **Export** made) comes into this one, and the controls this game hasn't are listed. Each port keeps a copy of its
+  profiles in `Documents/<game>/profiles` for the others
+- **The locked run goes on** (1.2) after a menu you open and close: the stick's sprint lock and the auto-run button
+  take the run up again as the menu closes; while the menu is open, the stick moves its cursor
 
 ### Controllers and keyboard
 
@@ -222,6 +242,17 @@ in and out by hand.
 - The game pauses when you leave the app
 - If the game closes because of an error, a screen tells you and lets you share the log
 - A notice when a new version is out, and when a copy isn't the official one: see [Official downloads](#official-downloads)
+- **Damage number colour: By hit** (1.2; gear, **Graphics & Audio**, **Screen and HUD**, **Hunting aids**): each
+  hit's colour as the game worked it out, as in the other ports: weak points orange, normal hits white, hard parts
+  grey with sparks, the element as a second, smaller number in its colour, a red spark on a critical hit and a blue
+  line on a weak one
+- **A lighter game thread** (1.2): the game's thread id and its word copy are done by the app, with the same results
+- **khorne-ports** (1.2; gear, **System**, **Your game**, **Save folder**, **Use khorne-ports (sync)**; Android and
+  PC): one folder for the saves of every port, `khorne-ports/MH4U`, for a sync app to carry between your PCs and phones.
+  Your save is copied and checked first, with a backup; if the folder already has another save, both are shown and you
+  choose; when another port already uses it, the start offers it. **Sync between devices** explains it step by step
+- **The update from the app** (1.2, only the official app and the official PC version): see
+  [Update to a new version](#update-to-a-new-version)
 
 ## How well does it run?
 
@@ -405,10 +436,22 @@ Your saves and settings are kept apart, in `Android/data/com.mh4u.native/files`.
 
 ## Update to a new version
 
+From 1.2 the official app updates itself: when a new version is out, it shows it at the start with its size and
+**See changes**, and **Update** downloads it from this page's Releases, checks it and installs it (gear, **System**,
+**Check now** looks at once). Android asks you to confirm the install, and the first time to let the app install apps
+("Allow from this source", or "Trust this source" on some phones). If Play Protect asks about the app, tap **More
+details**, then **Install without scanning** (or **Install anyway**, depending on the phone), or **Scan app** if you
+prefer; if it stopped the install, **Try again** on the app's screen asks again without downloading anything. Before
+installing, your save is copied to the backups folder. By hand:
+
 Download the new APK from [Releases](../../releases/latest) and open it: it installs over the app you have. Your saves,
 settings, layout and game folder stay. If the app then says the library is from another version, do
 [step 3](#step-3-build-the-games-code) again with the new version's **Source code (zip)**, and copy both new files to the
 folder on your phone. Each version's notes say whether the library stays valid.
+
+**1.2 needs a new code library, once** (for the damage numbers' **By hit** colours and a lighter game thread): after
+installing it, the app shows the library's screen; tap **Build on this phone** (or make it again on the PC, step 3). Your
+save isn't touched.
 
 ## Switch to the official app
 
@@ -709,7 +752,8 @@ when their game stutters (only this app's players keep each other in step), so a
 1. Gear, **Multiplayer**: choose a **Nickname**.
 2. Join a room, under **Join a room** on that page:
    - **Public rooms** lists the rooms of a community lobby, `http://88.198.47.46:5000`, which players run (not this
-     project); MH4U's come first. Everyone in your group taps the same room to join it (an empty one, so you are alone in
+     project): only MH4U's (other games' rooms are left out); **Search**, **Show** and the pages
+     find one. Everyone in your group taps the same room to join it (an empty one, so you are alone in
      it).
    - Or type the room's **Room address** (and **Password**, if it has one) and tap **Join the room**.
    - Or host one on the phone, under **Host a room**. On the same Wi-Fi, the others tap **Search this Wi-Fi** under **Rooms on this
@@ -815,6 +859,10 @@ on your device for 5 minutes. A line is up to 200 characters.
   session, before you join or host a room or a hub, it names the mods and cheats you have on, since the other hunters
   see what they change: **Turn off the cheats and go on**, **Go on with them** or **Cancel**. It never stops you
   from playing online
+- **Public rooms and hubs** (1.2): every room and hub of this game, not only 40, with **Search** (part of a room's name
+  or of its host's), **Show** (with a free place, without a password) and pages of 10 (**<** and **>**, or left and
+  right on a controller). The public rooms come from a community lobby, `http://88.198.47.46:5000`, run by players
+  (not by this project): only MH4U's (USA and Europe) are listed
 
 ## Samsung: Game Booster
 
@@ -893,12 +941,17 @@ your own copy, by the program itself: open it, choose your game folder and press
 - The game stops while its window is minimized, and goes on where it was when you bring it back (**F1**, **System**,
   **Pause in the background**)
 - **A new version:** at most once a day the program asks GitHub for the latest version (nothing else is sent) and tells
-  you at the next start when there is a new one; it never downloads anything by itself. **F1**, **System**, **Check for
+  you at the next start when there is a new one; from 1.2 **Update** on its card downloads and puts it in (only the
+  official PC version), never without you. **F1**, **System**, **Check for
   updates** turns it off
 - **1.1's options on PC too:** SGSR 1 in the **Upscale filter**, the 3D resolution up to 200 % (at your own risk: more
   GPU, a hotter PC), the **Vignette**, the **FPS counter size**, **Weapon tree: show what's ahead**, the question about
   mods, **Invite to this room**, and button picture sets by name (several files at once). The heat limit, the save's
   backups and the visible folder are Android's
+- **1.2 on PC too:** the **Item wheel** (G and the mouse), **Import from another game** for control profiles,
+  **Use khorne-ports (sync)** in **Save folder** (Google Drive for desktop's My Drive, OneDrive, Dropbox or a folder you
+  choose), the public rooms' and hubs' search and pages, and the update from the game (**F1**, **System**, **Check
+  now**): see [the PC's update](#update-the-pc-version)
 
 ### How well does it run on PC?
 
@@ -1074,6 +1127,11 @@ Hubs over the internet, rooms on your network and the chat work as in the app, w
 
 ### Update the PC version
 
+From 1.2 the PC version updates itself too: the new version's card at the start, or **F1**, **System**, **Check now**.
+**Update** downloads its zip from this page's Releases and checks its SHA-256; then the game closes, `MH4U-updater.exe`
+puts the new files in (never your saves, settings, mods or game code; if anything fails, everything is put back) and
+the game opens again. By hand:
+
 1. Unzip the new version and copy its files over the old ones. Your settings and the folder you chose stay, and your save
    stays in any case.
 2. If the new version needs new game code, the game says "This mh4u_code_native.dll is for another version" when it
@@ -1192,8 +1250,12 @@ The PC version is the zip `MH4U-PC-<version>.zip`, with its SHA-256 beside it in
 check yours, in a Command Prompt: `certutil -hashfile MH4U-PC-<version>.zip SHA256`, and compare it with that file.
 
 The app also tells you when a new version is out. At most once a day it asks GitHub for this repository's latest release
-(nothing else is sent, not even the phone's model), and at the next start it offers to open the release page. It never
-downloads or installs anything by itself. Gear, **System**, **Check for updates** turns it off.
+(nothing else is sent, not even the phone's model), and at the next start it tells you. It never downloads or installs
+anything without you. Gear, **System**, **Check for updates** turns it off. From 1.2 the official app, and only it (signed
+with this key), updates itself: the APK comes only from this repository's Releases, and before installing it checks the
+APK's SHA-256 against the release's, its certificate (the fingerprint above), that it is this same app and that it is
+newer. A copy signed with another key keeps the notice that opens the release page. The official PC version does the
+same with its zip's SHA-256, and `MH4U-updater.exe` puts the new files in.
 
 ## License
 

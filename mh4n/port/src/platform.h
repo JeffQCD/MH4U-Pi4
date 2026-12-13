@@ -176,6 +176,18 @@ public:
     /// The address of the local wireless network's host (on the host, its own); all zero outside a network.
     virtual std::array<std::uint8_t, 6> LocalWirelessHost() { return {}; }
 
+    /// The thread id the kernel's svcGetThreadId gives for `handle` (0xFFFF8000: the calling guest thread) without the
+    /// system call: what the kernel looks up, read in place (hooks.cpp's GetThreadId hook point, 1.2). False when the
+    /// host can't (the Azahar build) or the handle is no thread's: the caller then makes the system call itself, which
+    /// answers as before.
+    virtual bool GuestThreadId(std::uint32_t handle, std::uint32_t* id) {
+        static_cast<void>(handle), static_cast<void>(id);
+        return false;
+    }
+    /// Whether the game runs in the native runtime's deterministic mode (--deterministic), whose clock counts the
+    /// cycles of the game's code and of its system calls: there the hooks leave the game's code as it is.
+    virtual bool Deterministic() { return false; }
+
     /// Whether the player's folders hold the game's add-on content (DLC) title with at least one content the host
     /// can read (the DLC the player imported). False where the host has none (the default).
     virtual bool DlcInstalled() { return false; }

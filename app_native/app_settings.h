@@ -71,12 +71,15 @@ int render_scale_used(int percent, bool adreno_fix);
 // AdrenoFix as mh4u-app.ini has it: auto (true) unless "off"
 bool app_adreno_fix();
 
-// (v11, B8: the suggestion "Extended heat limits") the heat limit, in heat_limit.txt beside mh4u-app.ini ("high"; anything
-// else or none: normal), a file of its own because the app's Java side writes it too (the builder's screen) and reads it
-// (BuilderService's heat rule: HeatLimit.java). High, for a device with a fan: the game keeps the frames before the heat
-// (perf_hint.h perf_hint_set_high_heat) and the phone build allows more heat. Off as the app comes
-bool app_heat_high();
-bool app_heat_high_store(bool high);  // false when it can't be written
+// (v11, B8: the suggestion "Extended heat limits"; 1.2: No limit) the heat limit, in heat_limit.txt beside mh4u-app.ini
+// ("high", "none"; anything else or no file: normal), a file of its own because the app's Java side writes it too (the
+// builder's screen) and reads it (BuilderService's heat rule: HeatLimit.java). High, for a device with a fan: the game
+// keeps the frames before the heat (perf_hint.h perf_hint_set_heat_limit) and the phone build allows more heat. None (No
+// limit, the player's own risk): the game eases off for no heat of ours and the phone build neither slows down nor pauses
+// for it; Android's and the maker's own slowing down stays. Normal as the app comes
+enum { HEAT_NORMAL = 0, HEAT_HIGH = 1, HEAT_NONE = 2 };
+int app_heat_limit();
+bool app_heat_limit_store(int level);  // false when it can't be written
 
 // Low-end mode, as MHGU's ([Graphics] LowEnd; the settings' preset, and a weak phone's first start, first_run.h). On: frames
 // before looks: low_end_fps() (60, or 30 on a phone without a fast core), the 3D resolution at most kLowEndScale %, the

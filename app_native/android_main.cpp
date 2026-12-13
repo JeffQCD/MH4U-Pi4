@@ -9,7 +9,7 @@
 //   code=<the game's code library, built on the player's PC>
 //   user=<the user folder: saves, extdata, mh4u.ini>
 // save_folder.txt beside it (Settings -> Save folder, SaveFolder.java): the folder that holds the save's sdmc/, given to
-// the runtime as --saves; there .mh4u-in-use says the save is open here (kept fresh, removed at a clean exit). Only
+// the runtime as --saves; there .mh4u-in-use says the save is open here (kept fresh, closed at a clean exit). Only
 // with the app's own user folder: a test run's launch.txt with a user folder of its own never plays with that save.
 // The library is copied into the app's internal storage first: Android runs no code from shared storage.
 #include <filesystem>
@@ -45,6 +45,7 @@
 
 #include "hooks.h"
 #include "app_jni.h"
+#include "app_palette.h"
 #include "app_live.h"
 #include "app_settings.h"
 #include "app_version.h"
@@ -398,24 +399,45 @@ std::string FirstLine(const std::string& path) {
 
 // The save folder's in-use mark (SaveFolder.java's MARKER): this device has the game open with that save. Written at
 // the start (by the start gate, SaveFolder.started, and here at the first tick: every start marks it, whatever opened the
-// game), again every 5 minutes, removed at a clean exit; another device's start warns while it is younger than 15.
+// game), again every 5 minutes, closed (closed=) at a clean exit; another device's start warns while it is younger than 15.
 struct SaveFolderMark {
+    static const char* MarkName() { return "/.mh4u-in-use"; }
+    static const char* MarkFile() { return "/mh4u-in-use.txt"; }  // (1.2: the same, visible: Autosync's default leaves hidden files out)
     std::string folder, id, name;
     u64 next_ms = 0;
     void Write() {
         if (folder.empty() || id.empty()) return;
-        std::ofstream out(folder + "/.mh4u-in-use", std::ios::trunc);
-        out << "id=" << id << "\nname=" << name << "\ntime=" << static_cast<long long>(std::time(nullptr)) << "\n";
+        for (const char* n : {MarkFile(), MarkName()}) {
+            std::ofstream out(folder + n, std::ios::trunc);
+            out << "id=" << id << "\nname=" << name << "\ntime=" << static_cast<long long>(std::time(nullptr)) << "\n";
+        }
     }
+    // (1.2) closed= (as new as its time= or newer): the mark rewritten at a clean exit (Remove) or for the background
+    // (SaveFolder.unmark): nobody has the game open there; an open mark is there and not closed
+    static bool Closed(std::map<std::string, std::string> m) {
+        const long long c = std::atoll(m["closed"].c_str());
+        return c > 0 && c >= std::atoll(m["time"].c_str());
+    }
+    bool Open(const char* n) const { return FileExists(folder + n) && !Closed(ReadKeyValues(folder + n)); }
     void Tick(u64 now_ms) {
         if (folder.empty() || (next_ms != 0 && now_ms < next_ms)) return;
-        Write();
+        // (1.2) renewed only while it is there: in the background the app takes it out (SaveFolder.away), so a phone
+        // closed from there leaves none, and puts it back when the game is back (SaveFolder.back)
+        if (next_ms == 0 || Open(MarkFile()) || Open(MarkName())) Write();
         next_ms = now_ms + 5 * 60 * 1000;
     }
     void Remove() {
         if (folder.empty() || id.empty()) return;
-        auto kv = ReadKeyValues(folder + "/.mh4u-in-use");
-        if (kv["id"] == id) std::remove((folder + "/.mh4u-in-use").c_str());
+        // (1.2) the visible one rewritten with closed=, not taken out: a sync app (Autosync) uploads a change at once
+        // but a removal only at its next run, and meanwhile the other devices read the old mark as open; 1.1's taken out
+        const std::string v = folder + MarkFile(), h = folder + MarkName();
+        auto m = ReadKeyValues(v);
+        if (m["id"] == id && !Closed(m)) {
+            const long long now = static_cast<long long>(std::time(nullptr));
+            std::ofstream out(v, std::ios::trunc);
+            out << "id=" << id << "\nname=" << name << "\ntime=" << now << "\nclosed=" << now << "\n";
+        }
+        if (ReadKeyValues(h)["id"] == id) std::remove(h.c_str());
     }
 };
 
@@ -646,6 +668,12 @@ int main(int argc, char* argv[]) {
         mark = SaveFolderMark{save_folder, device["id"], device["name"]};
         Logf("the save folder: %s%s", save_folder.c_str(), FileExists(save_folder + "/sdmc") ? "" : " (its sdmc folder is not there now)");
     }
+    // (1.2) a notice the start gate left for the game's first pictures (SaveFolder.inGame: the save came from another device)
+    if (auto notice = ReadKeyValues(ext + "/start_notice.txt"); !notice["en"].empty()) {
+        std::remove((ext + "/start_notice.txt").c_str());
+        Logf("start notice: %s", notice["en"].c_str());
+        settings_panel_notice(notice["en"], notice["es"].empty() ? notice["en"] : notice["es"], 8);
+    }
     // settings=<folder>: the app's own options (mh4u-app.ini) of this run, a test run's (the player's are in the external
     // files folder)
     app_settings_init(launch.count("settings") ? launch["settings"] : ext);
@@ -857,7 +885,7 @@ int main(int argc, char* argv[]) {
         ApplyFsr1();  // (1.0.2: FSR 1 on the top screen, off as it comes)
         shared_screens_set_fast_top(app_setting_bool("Graphics", "FastTopScreen", false));  // (1.0.2: off as it comes)
         vignette_set(app_setting_int("Colour", "Vignette", 0));  // (v11: off as it comes, vignette.h)
-        perf_hint_set_high_heat(app_heat_high());  // (v11: the Heat limit, normal as it comes)
+        perf_hint_set_heat_limit(app_heat_limit());  // (v11, 1.2: the Heat limit, normal as it comes)
     }
 
     std::string problem;
@@ -1406,7 +1434,7 @@ int main(int argc, char* argv[]) {
             ApplyFsr1();
             shared_screens_set_fast_top(app_setting_bool("Graphics", "FastTopScreen", false));
             vignette_set(app_setting_int("Colour", "Vignette", 0));  // (v11: off as it comes, vignette.h)
-            perf_hint_set_high_heat(app_heat_high());  // (v11: the Heat limit, normal as it comes)
+            perf_hint_set_heat_limit(app_heat_limit());  // (v11, 1.2: the Heat limit, normal as it comes)
         }
         {  // (the cutout's sides again now and then: the window's insets come after its first frames)
             static Uint64 cut_next = 0;
@@ -1675,9 +1703,9 @@ int main(int argc, char* argv[]) {
             const float s = 2.0f, w = static_cast<float>(std::strlen(text)) * 8 * s + 24, h = 8 * s + 16;
             const SDL_FRect band{(win_w - w) / 2, win_h - h - 12.0f, w, h};
             SDL_SetRenderDrawBlendMode(renderer, SDL_BLENDMODE_BLEND);
-            SDL_SetRenderDrawColor(renderer, 60, 14, 10, 220);
+            SDL_SetRenderDrawColor(renderer, pal::red(pal::PANEL), pal::green(pal::PANEL), pal::blue(pal::PANEL), 220);
             SDL_RenderFillRect(renderer, &band);
-            SDL_SetRenderDrawColor(renderer, 226, 182, 92, 255);
+            SDL_SetRenderDrawColor(renderer, pal::red(pal::GOLD), pal::green(pal::GOLD), pal::blue(pal::GOLD), 255);
             SDL_RenderRect(renderer, &band);
             SDL_SetRenderScale(renderer, s, s);
             SDL_RenderDebugText(renderer, (band.x + 12) / s, (band.y + 8) / s, text);

@@ -71,9 +71,13 @@ struct Port {
     std::function<bool(const std::string &text)> hub_send;
     std::function<std::string()> default_name;  // the hunter's name, or the room nickname
     std::function<void(const char *)> log;
+    // (1.2) a line's name and text as this port's font can show them, as each line comes (the MHXX app: its font gets the
+    // system's Japanese one; the others: kana as romaji, fold_kana)
+    std::function<std::string(const std::string &)> shown;
 };
 
 void init(const Port &port);
+std::string fold_kana(const std::string &text);  // (1.2) kana as romaji, fullwidth ASCII as ASCII (chat_text.cpp)
 std::string game();  // the port's ("mhgu", "mh4u")
 void tick();  // each frame, from the interface: the hub's state
 

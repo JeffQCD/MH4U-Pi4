@@ -109,6 +109,7 @@
 0x00ab4b10 FN_REWARDS_EMPTY                     # hooks.cpp
 0x00f32004 SENEMY                               # hooks.cpp
 0x00f3a020 MONSTER_TABLE                        # hooks.cpp
+0x00bebe2c HIT_STEP_RETURN                      # hunt_aids.cpp (By hit: the hit step's call of uEnemy::addPartDamage)
 0x00af5250 hook:sMhMain::frame                  # hooks.cpp
 0x00c46380 hook:uMhCamera::getProjMatrix        # hooks.cpp
 0x002535f8 hook:uFreeCamera::getProjMatrix      # hooks.cpp
@@ -123,6 +124,9 @@
 0x00ae65a4 hook:nLayout::objectConstants        # hooks.cpp
 0x00b92e24 hook:QuestHud::updatePanels          # hooks.cpp
 0x00827524 hook:uEnemy::netReceive              # hooks.cpp (online.cpp: small monsters synced)
+0x001091f4 hook:svcGetThreadId                  # hooks.cpp (the game thread's GetThreadId without the system call, 1.2)
+0x0010ed68 hook:__rt_memcpy_w                   # hooks.cpp (the game's word copy by the host, 1.2)
+0x00921f3c hook:uEnemy::addPartDamage           # hooks.cpp (hunt_aids.cpp: the damage numbers' By hit)
 0x002bc238 hook:uBloomFilter::render            # hooks.cpp
 0x003b0804 hook:uMotionBlurFilter::render       # hooks.cpp
 0x001b0890 hook:uDOFFilter::render              # hooks.cpp

@@ -1,5 +1,6 @@
 // Monster health bars over the top screen (hunt_bars.h).
 #include "hunt_bars.h"
+#include "app_palette.h"
 
 #include <algorithm>
 #include <cmath>
@@ -27,10 +28,11 @@ constexpr float kNumbers = 4.4f;   // the room they take at the plate's right en
 constexpr float kName = .45f;      // the most of the room left of the numbers a name takes (the groove keeps the rest)
 // the app's HUD (touch.cpp, perfstats.cpp): the plate, its rules, the ink of the numbers; the health in the FPS
 // counter's green, gold and red (lighter than the rules', to read on the plate)
-constexpr ImU32 kWine = IM_COL32(50, 25, 24, 255), kRule = IM_COL32(176, 34, 30, 255), kMoss = IM_COL32(80, 142, 54, 255),
-                kDeep = IM_COL32(28, 20, 15, 255), kInk = IM_COL32(244, 232, 200, 255),
-                kGood = IM_COL32(132, 204, 96, 255), kGold = IM_COL32(222, 186, 96, 255),
-                kBad = IM_COL32(236, 84, 64, 255);
+// (the MH4U's dusk violet, app_palette.h, by the old names: kWine the plate, kRule and kMoss its two rules)
+constexpr ImU32 kWine = pal::PANEL, kRule = pal::RULE_OUT, kMoss = pal::RULE_IN,
+                kDeep = pal::PLATE, kInk = pal::INK,
+                kGood = pal::GOOD, kGold = pal::GOLD,
+                kBad = pal::BAD;
 float g_rect[4];              // (hunt_bars_rect: the block as last drawn)
 bool g_rect_set = false;      // (once drawn)
 std::uint64_t g_rect_ns = 0;  // (when: SDL ticks)

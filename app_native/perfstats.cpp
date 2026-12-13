@@ -31,6 +31,7 @@
 
 #include "imgui.h"
 
+#include "app_palette.h"
 #include "perfstats.h"
 #ifdef _WIN32
 #include "pc_stats.h"
@@ -94,10 +95,11 @@ jclass device_stats_class(JNIEnv *env) {
 }
 #endif
 
-const ImU32 WINE = IM_COL32(50, 25, 24, 230), RED = IM_COL32(176, 34, 30, 255), MOSS = IM_COL32(80, 142, 54, 255),
-            GOLD = IM_COL32(222, 186, 96, 255), DIM = IM_COL32(222, 186, 96, 150), INK = IM_COL32(244, 232, 200, 255),
+// (the MH4U's dusk violet, app_palette.h, by the old names: WINE the plate, RED and MOSS its two rules)
+const ImU32 WINE = pal::alpha(pal::PANEL, 230), RED = pal::RULE_OUT, MOSS = pal::RULE_IN,
+            GOLD = pal::GOLD, DIM = pal::alpha(pal::GOLD, 150), INK = pal::INK,
             // (the FPS and the temperature: green, gold or red, lighter than the rules' to read well on the plate)
-            GOOD = IM_COL32(132, 204, 96, 255), BAD = IM_COL32(236, 84, 64, 255);
+            GOOD = pal::GOOD, BAD = pal::BAD;
 
 // v with one decimal: a comma in Spanish
 void decimal(char *buf, size_t size, double v, bool comma) {

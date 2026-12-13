@@ -89,6 +89,41 @@ final class SaveBackup {
         return done;
     }
 
+    /** (1.2) A backup that couldn't be made before an update: UpdateActivity installs nothing then. */
+    static final class Failed extends IOException {
+        Failed(String why) { super(why); }
+    }
+
+    /**
+     * (1.2) Before the in-app update installs version `to` (UpdateActivity): the save folder copied now, whatever is due,
+     * as <date>_before-update-<to> beside the others (the last KEEP of them kept). Returns what it did, for the log; no
+     * save yet: nothing to do. Throws Failed when the copy can't be made.
+     */
+    static String beforeUpdate(Context c, String to) throws Failed {
+        File root = SaveFolder.active(c), sdmc = new File(root, "sdmc");
+        if (!sdmc.isDirectory()) return "no save";
+        long size = sizeOf(sdmc);
+        if (size > MAX_BYTES) return "skipped: the save folder holds " + (size >> 20) + " MB";
+        File base = PublicFolder.backups(c);
+        if (base == null) base = SaveFolder.backups(c);
+        String name = new SimpleDateFormat("yyyy-MM-dd_HHmm", Locale.ROOT).format(new Date()) + "_before-update-"
+                      + to.replaceAll("[^0-9A-Za-z.]", "");
+        File dest = new File(base, name), tmp = new File(base, name + ".part");
+        try {
+            base.mkdirs();
+            deleteTree(tmp);
+            copyTree(sdmc, new File(tmp, "sdmc"));
+            deleteTree(dest);
+            if (!tmp.renameTo(dest)) throw new IOException("can't name " + dest);
+            prune(base, "_before-update-");
+            return "the save backed up to " + dest + " (" + (size >> 10) + " KB)";
+        } catch (IOException e) {
+            deleteTree(tmp);
+            Log.w(TAG, "save backup before the update: " + e);
+            throw new Failed(e.getMessage() != null ? e.getMessage() : e.toString());
+        }
+    }
+
     /** The last KEEP backups of a kind (their names end with it, after the date) kept; the older ones deleted. */
     private static void prune(File base, String kind) {
         File[] all = base.listFiles((d, n) -> n.matches("\\d{4}-\\d{2}-\\d{2}_\\d{4}" + kind + ".*") && !n.endsWith(".part"));

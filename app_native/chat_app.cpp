@@ -69,6 +69,7 @@ void chat_app_init() {
     };
     p.default_name = []() { return app_setting("Network", "Nick"); };
     p.log = chat_log;
+    p.shown = chat::fold_kana;  // (1.2: the app's fonts have no Japanese - kana as romaji)
     chat::init(p);
     chat::test_shares(std::getenv("MH4U_TEST_CHAT_SHARE"));  // (tests)
     chat::OverlayPort o;
