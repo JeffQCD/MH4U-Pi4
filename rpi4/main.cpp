@@ -32,6 +32,7 @@
 
 #include "config.h"
 #include "gpu/backend/vulkan_access.h"
+#include "gpu_driver.h"
 #include "input/input_mapper.h"
 #include "input_live/live_input.h"
 #include "mh4n/host_thread_name.h"
@@ -245,6 +246,7 @@ int main(int argc, char** argv) {
         SDL_GetWindowSizeInPixels(window, &width, &height);
     }
 
+    rpi4::SetUpGpuDriver();
     // the window's own Vulkan device: the renderer makes its own and gives the screens as pixels
     rhi::InstanceOptions instance_options;
     if (!offscreen) {
