@@ -41,6 +41,7 @@
 #include "mh4n/runtime.h"
 #include "platform/platform_native.h"
 #include "services/fs/dump_source.h"
+#include "shadow_gather.h"
 #include "swapchain/presenter.h"
 
 #include "hooks.h"
@@ -247,6 +248,7 @@ int main(int argc, char** argv) {
     }
 
     rpi4::SetUpGpuDriver();
+    rpi4::SetUpShadowGather();
     // the window's own Vulkan device: the renderer makes its own and gives the screens as pixels
     rhi::InstanceOptions instance_options;
     if (!offscreen) {
