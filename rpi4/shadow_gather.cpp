@@ -9,20 +9,17 @@
 // MH4U_NO_SHADOW_GATHER=1: upstream's text.
 #include "shadow_gather.h"
 
-#include "gpu/fragment/emitter.h"
-#include "gpu/fragment/feature.h"
+#include "feature_wrapper.h"
 
 #include <cstdio>
 #include <cstdlib>
 #include <string>
 #include <string_view>
-#include <vector>
 
 namespace rpi4 {
 namespace {
 
 using namespace mh4n::gpu::fragment;
-namespace pica = mh4n::gpu::pica;
 
 // What is replaced: from the first line to the second, which stays.
 constexpr std::string_view kFrom = "    vec2 coord = vec2(textureSize(tex0_shadow, 0)) * uv - vec2(0.5);\n";
@@ -42,24 +39,13 @@ constexpr std::string_view kGather = R"(    ivec2 size = textureSize(tex0_shadow
     s = mix(s, vec4(1.0), bvec4(o0.x || o0.y, o1.x || o0.y, o0.x || o1.y, o1.x || o1.y));
 )";
 
-class GatherShadowFeature final : public FeatureModule {
+class GatherShadowFeature final : public FeatureWrapper {
 public:
-    explicit GatherShadowFeature(const FeatureModule& base) : base_(base) {}
-
-    const char* Name() const override { return base_.Name(); }
-    void Key(const pica::PicaState& state, const FragmentKey& key, ReservedWords words) const override {
-        base_.Key(state, key, words);
-    }
-    void FillUniforms(const pica::PicaState& state, FragmentBlock& block, UniformDirty& dirty) const override {
-        base_.FillUniforms(state, block, dirty);
-    }
-    void UploadTables(TableUpload& upload) const override { base_.UploadTables(upload); }
-    Needs NeedsOf(const FragmentKey& key, const DeviceProfile& profile) const override { return base_.NeedsOf(key, profile); }
-    const char* Stubbed(const FragmentKey& key) const override { return base_.Stubbed(key); }
+    using FeatureWrapper::FeatureWrapper;
 
     void Emit(Point point, EmitContext& ctx) const override {
         const size_t start = ctx.emitter != nullptr ? ctx.emitter->text().size() : 0;
-        base_.Emit(point, ctx);
+        FeatureWrapper::Emit(point, ctx);
         if (point != Point::Declarations || ctx.emitter == nullptr) {
             return;
         }
@@ -70,9 +56,6 @@ public:
             text.replace(from, to - from, kGather);
         }
     }
-
-private:
-    const FeatureModule& base_;
 };
 
 }  // namespace
@@ -81,17 +64,12 @@ void SetUpShadowGather() {
     if (const char* v = std::getenv("MH4U_NO_SHADOW_GATHER"); v != nullptr && *v == '1') {
         return;
     }
-    FeatureRegistry& registry = FeatureRegistry::Global();
-    const FeatureModule* base = registry.Find("shadow");
+    const FeatureModule* base = FeatureRegistry::Global().Find("shadow");
     if (base == nullptr) {
         return;
     }
     static const GatherShadowFeature gather(*base);
-    const std::vector<const FeatureModule*> all(registry.All().begin(), registry.All().end());
-    registry.Clear();
-    for (const FeatureModule* feature : all) {
-        registry.Add(feature == base ? gather : *feature);
-    }
+    ReplaceFeature(*base, gather);
     std::fprintf(stderr, "mh4u-rpi4: shadow lookups with textureGather\n");
 }
 

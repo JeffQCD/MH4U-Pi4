@@ -31,6 +31,7 @@
 #include <vector>
 
 #include "config.h"
+#include "early_z.h"
 #include "gpu/backend/vulkan_access.h"
 #include "gpu_driver.h"
 #include "input/input_mapper.h"
@@ -249,6 +250,7 @@ int main(int argc, char** argv) {
 
     rpi4::SetUpGpuDriver();
     rpi4::SetUpShadowGather();
+    rpi4::SetUpEarlyZ();
     // the window's own Vulkan device: the renderer makes its own and gives the screens as pixels
     rhi::InstanceOptions instance_options;
     if (!offscreen) {

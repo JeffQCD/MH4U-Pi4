@@ -1,5 +1,6 @@
 // The Vulkan driver as the renderer sees it on these boards, through the backend's own hook (gpu/backend/driver_hooks.h):
-// the system's loader, with VK_EXT_robustness2 left out of the devices' extensions.
+// the system's loader, with VK_EXT_robustness2 left out of the devices' extensions, and the depth clear's own functions
+// (depth_clear.cpp).
 //
 // plume enables that extension for nullDescriptor wherever it is offered. On V3DV (the Raspberry Pi 4) nullDescriptor makes
 // the compiler put a test for a null descriptor around every texture and buffer read of every shader: 1091 instructions
@@ -8,6 +9,7 @@
 // for the devices without the extension. MH4U_NO_ROBUSTNESS_OFF=1: the extension left on, as upstream.
 #include "gpu_driver.h"
 
+#include "depth_clear.h"
 #include "gpu/backend/driver_hooks.h"
 
 #include <dlfcn.h>
@@ -49,19 +51,20 @@ VKAPI_ATTR VkResult VKAPI_CALL Extensions(VkPhysicalDevice device, const char* l
 
 VKAPI_ATTR PFN_vkVoidFunction VKAPI_CALL Loader(VkInstance instance, const char* name) {
     const PFN_vkVoidFunction f = g_loader(instance, name);
-    if (f != nullptr && std::strcmp(name, "vkEnumerateDeviceExtensionProperties") == 0) {
+    static const bool hide = [] {
+        const char* v = std::getenv("MH4U_NO_ROBUSTNESS_OFF");
+        return v == nullptr || *v != '1';
+    }();
+    if (hide && f != nullptr && std::strcmp(name, "vkEnumerateDeviceExtensionProperties") == 0) {
         g_extensions = reinterpret_cast<PFN_vkEnumerateDeviceExtensionProperties>(f);
         return reinterpret_cast<PFN_vkVoidFunction>(Extensions);
     }
-    return f;
+    return DepthClearProc(name, f);
 }
 
 }  // namespace
 
 void SetUpGpuDriver() {
-    if (const char* v = std::getenv("MH4U_NO_ROBUSTNESS_OFF"); v != nullptr && *v == '1') {
-        return;
-    }
     void* lib = dlopen("libvulkan.so.1", RTLD_NOW | RTLD_LOCAL);
     if (lib == nullptr) {
         return;  // (the backend says why it finds no Vulkan)

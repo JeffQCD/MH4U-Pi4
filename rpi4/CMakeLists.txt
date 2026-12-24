@@ -21,7 +21,7 @@ set(MH4N_TESTS OFF CACHE BOOL "")
 find_package(SDL3 3.4.18 CONFIG REQUIRED)
 add_subdirectory("${CMAKE_CURRENT_SOURCE_DIR}/../mh4n/native" mh4n)
 
-add_executable(mh4u-rpi4 main.cpp gpu_driver.cpp shadow_gather.cpp)
+add_executable(mh4u-rpi4 main.cpp depth_clear.cpp early_z.cpp gpu_driver.cpp shadow_gather.cpp)
 target_link_libraries(mh4u-rpi4 PRIVATE mh4n::app SDL3::SDL3)
 target_compile_options(mh4u-rpi4 PRIVATE -Wall -Wextra)
 
